@@ -617,6 +617,11 @@ select option{background:var(--surface2);}
             <div class="field-group"><label class="field-label">單抽售價</label><input type="number" id="jc-board-price" min="0" oninput="updateJCBoardSummary()"></div>
           </div>
           <div class="field-group">
+            <label class="field-label">優惠價（選填，例如 3 抽 XX 元、5 抽 XX 元）</label>
+            <div id="jc-board-tiers"></div>
+            <button type="button" class="btn btn-ghost btn-sm mt-8" onclick="addJCTier()">＋ 新增優惠級距</button>
+          </div>
+          <div class="field-group">
             <label class="field-label">選擇商品（可複選，僅列出「遊戲套」且未使用的商品）</label>
             <div id="jc-board-items"></div>
           </div>
@@ -4366,6 +4371,12 @@ function renderJCBoardForm() {
   }
   updateJCBoardSummary();
 }
+window.addJCTier = function() {
+  const row = document.createElement('div');
+  row.className = 'tier-row';
+  row.innerHTML = '<span class="tier-label">抽</span><input type="number" class="tier-qty" min="2" placeholder="3"><span class="tier-label">元</span><input type="number" class="tier-price" min="1" placeholder="1000"><button type="button" class="btn btn-danger btn-xs" onclick="this.closest(\'.tier-row\').remove()">✕</button>';
+  document.getElementById('jc-board-tiers').appendChild(row);
+};
 window.toggleJCBoardItem = function(id, checked) {
   if(checked) jcBoardSelected.add(id); else jcBoardSelected.delete(id);
   updateJCBoardSummary();
@@ -4387,6 +4398,12 @@ window.createJCBoard = async function() {
   if(!name){ showToast('請填寫刮板名稱'); return; }
   if(!totalDraws||totalDraws<1){ showToast('請填寫總刮數'); return; }
   if(isNaN(unitPrice)||unitPrice<0){ showToast('請填寫單抽售價'); return; }
+  const tiers = [];
+  document.querySelectorAll('#jc-board-tiers .tier-row').forEach(row=>{
+    const qty = parseInt(row.querySelector('.tier-qty').value), price = parseFloat(row.querySelector('.tier-price').value);
+    if(qty>=2 && price>0) tiers.push({qty, price});
+  });
+  tiers.sort((a,b)=>b.qty-a.qty);
   const availIds = new Set(jcAvailableGameItems().map(i=>i.id));
   const ids = [...jcBoardSelected].filter(id=>availIds.has(id));
   if(!ids.length){ showToast('請至少選擇一件商品'); return; }
@@ -4395,13 +4412,14 @@ window.createJCBoard = async function() {
   const ref = await addDoc(collection(db,'products'), {
     barcode: barcodeIn || ('JC-'+Date.now()), name,
     type:'store', subType:'lottery', cellId:null, storeCellId:null, ownerId:null,
-    totalDraws, unitPrice, currentPrice:unitPrice, tiers:[],
+    totalDraws, unitPrice, currentPrice:unitPrice, tiers,
     drawnCount:0, soldCount:0, status:'active', totalRevenue:0, finalAmount:null, completedAt:null,
     isJC:true, jcItemIds:ids, jcCost,
     createdAt:serverTimestamp()
   });
   await Promise.all(ids.map(id=>updateDoc(doc(db,'jcItems',id),{boardId:ref.id})));
   jcBoardSelected.clear();
+  document.getElementById('jc-board-tiers').innerHTML='';
   ['jc-board-name','jc-board-barcode','jc-board-draws','jc-board-price'].forEach(id=>document.getElementById(id).value='');
   showToast(`✅ 刮板已建立，總成本 ${jcMoney(jcCost)}`);
   renderJCBoardForm();
@@ -4443,7 +4461,7 @@ function renderJCPost() {
           <button class="btn btn-primary btn-sm" onclick="goJCBoardPost('${b.id}')">前往登帳</button>
         </div>
         <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-top:8px;">
-          <span>單抽 <strong>${jcMoney(b.currentPrice)}</strong></span>
+          <span>單抽 <strong>${jcMoney(b.currentPrice)}</strong></span>${(b.tiers||[]).length?'<span>優惠 '+b.tiers.map(t=>t.qty+'抽'+jcMoney(t.price)).join('、')+'</span>':''}
           <span>進度 <strong>${b.drawnCount||0}/${b.totalDraws}</strong></span>
           <span>已收 <strong>${jcMoney(b.totalRevenue)}</strong></span>
           <span>成本 <strong>${jcMoney(b.jcCost)}</strong></span>
