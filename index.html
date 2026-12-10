@@ -822,15 +822,19 @@ select option{background:var(--surface2);}
   <div class="modal">
     <div class="modal-header"><div class="modal-title" id="owner-modal-title">🏪 新增格主</div><button class="modal-close" onclick="closeModal('modal-new-owner')">✕</button></div>
     <input type="hidden" id="editing-owner-id">
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;font-size:14px;font-weight:600;">
+      <input type="checkbox" id="owner-is-jc" onchange="onOwnerJCToggle()" style="width:auto;"> 🧸 JC 寄賣格主（不收手續費、無格子與倉儲費）
+    </label>
     <div class="form-row">
       <div class="field-group"><label class="field-label">格主名稱</label><input type="text" id="owner-name" placeholder="王曉明"></div>
-      <div class="field-group"><label class="field-label">手續費率 (%)</label><input type="number" id="owner-fee" value="10" min="1" max="50"></div>
+      <div class="field-group" id="owner-fee-wrap"><label class="field-label">手續費率 (%)</label><input type="number" id="owner-fee" value="10" min="1" max="50"></div>
     </div>
     <div class="field-group">
       <label class="field-label">結帳日</label>
       <select id="owner-settle-day"><option value="1">每月 1 號</option><option value="15">每月 15 號</option></select>
     </div>
 
+    <div id="owner-normal-section">
     <hr class="divider">
     <!-- 格子管理 -->
     <div class="field-group">
@@ -856,6 +860,7 @@ select option{background:var(--surface2);}
         <div class="field-group"><label class="field-label" style="font-weight:400;">$800／層</label><input type="number" id="owner-storage-800" value="0" min="0"></div>
         <div class="field-group"><label class="field-label" style="font-weight:400;">$1000／層</label><input type="number" id="owner-storage-1000" value="0" min="0"></div>
       </div>
+    </div>
     </div>
 
     <div class="modal-footer">
@@ -1787,7 +1792,13 @@ function getAllCells() {
 }
 
 // ===== OWNER CRUD =====
+window.onOwnerJCToggle = function() {
+  const jc = document.getElementById('owner-is-jc').checked;
+  document.getElementById('owner-fee-wrap').classList.toggle('hidden', jc);
+  document.getElementById('owner-normal-section').classList.toggle('hidden', jc);
+};
 window.openNewOwnerModal = function() {
+  document.getElementById('owner-is-jc').checked = false; onOwnerJCToggle();
   document.getElementById('owner-modal-title').textContent = '🏪 新增格主';
   document.getElementById('editing-owner-id').value = '';
   document.getElementById('owner-name').value='';
@@ -1838,14 +1849,18 @@ window.removeCell = function(c) { pendingCells=pendingCells.filter(x=>x!==c); de
 window.saveOwner = async function() {
   const editId = document.getElementById('editing-owner-id').value;
   const name    = document.getElementById('owner-name').value.trim();
-  const feeRate = parseInt(document.getElementById('owner-fee').value);
+  const isJC = document.getElementById('owner-is-jc').checked;
+  const feeRate = isJC ? 0 : parseInt(document.getElementById('owner-fee').value);
   const settleDay = parseInt(document.getElementById('owner-settle-day').value);
   const barcodeTotal = parseInt(document.getElementById('owner-barcode-total')?.value||50);
   const storageFee800 = parseInt(document.getElementById('owner-storage-800').value)||0;
   const storageFee1000 = parseInt(document.getElementById('owner-storage-1000').value)||0;
   if(!name){showToast('請填寫格主名稱');return;}
 
-  const data = {name, feeRate, settleDay, barcodeTotal, cells:pendingCells, cellRents:pendingCellRents, storageFee800, storageFee1000};
+  if(isJC && editId && (allOwners[editId]?.cells||[]).length) { showToast('此格主已有格子，請先移除所有格子再改為 JC 格主'); return; }
+  const data = isJC
+    ? {name, isJC:true, feeRate:0, settleDay, barcodeTotal:0, cells:[], cellRents:{}, storageFee800:0, storageFee1000:0}
+    : {name, isJC:false, feeRate, settleDay, barcodeTotal, cells:pendingCells, cellRents:pendingCellRents, storageFee800, storageFee1000};
   if(editId) {
     await updateDoc(doc(db,'owners',editId), data);
     showToast('✅ 格主已更新');
@@ -1990,6 +2005,7 @@ window.editOwner = async function(ownerId) {
   const o = allOwners[ownerId]; if(!o) return;
   document.getElementById('owner-modal-title').textContent = '✏️ 編輯格主';
   document.getElementById('editing-owner-id').value = ownerId;
+  document.getElementById('owner-is-jc').checked = !!o.isJC; onOwnerJCToggle();
   document.getElementById('owner-name').value = o.name||'';
   document.getElementById('owner-fee').value = o.feeRate||10;
   document.getElementById('owner-settle-day').value = o.settleDay||1;
@@ -2037,14 +2053,14 @@ function renderOwnersList() {
       <div class="owner-card-header">
         <div>
           <div style="font-size:16px;font-weight:700;">${o.name}${isInactiveTab?' <span style="font-size:11px;color:var(--danger);">已退租</span>':''}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:4px;">手續費 ${o.feeRate}%・每月 ${o.settleDay} 號結帳${inactiveDate?' · 退租日：'+inactiveDate:''}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px;">🏠 租金合計 $${rentTotal.toLocaleString()}${storageFeeTotal?'　📦 倉儲費 $'+storageFeeTotal.toLocaleString():''}${(o.rentBalance>0)?'　<span style="color:var(--danger);">⚠️ 欠租 $'+o.rentBalance.toLocaleString()+'</span>':''}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:4px;">${o.isJC?'🧸 JC 寄賣格主':'手續費 '+o.feeRate+'%'}・每月 ${o.settleDay} 號結帳${inactiveDate?' · 退租日：'+inactiveDate:''}</div>
+          ${o.isJC?'':`<div style="font-size:12px;color:var(--text2);margin-top:2px;">🏠 租金合計 $${rentTotal.toLocaleString()}${storageFeeTotal?'　📦 倉儲費 $'+storageFeeTotal.toLocaleString():''}${(o.rentBalance>0)?'　<span style="color:var(--danger);">⚠️ 欠租 $'+o.rentBalance.toLocaleString()+'</span>':''}</div>`}
         </div>
         <div style="display:flex;gap:6px;">${btns}</div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
+      ${o.isJC?'':`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
         ${cells.length?cells.map(c=>`<span class="cell-chip">${c} $${(cellRents[c]||0).toLocaleString()}</span>`).join(''):'<span style="font-size:12px;color:var(--text3);">尚無格子</span>'}
-      </div>
+      </div>`}
     </div>`;
   }).join('');
 
@@ -2078,7 +2094,7 @@ function populateCellSelects() {
     if(el) { const cur=el.value; el.innerHTML = ownerCellHtml; if(cur) el.value = cur; }
   });
   // 格主篩選下拉（商品管理 + 快速選品）
-  const owners = Object.values(allOwners).filter(o=>!o.inactive); // 只顯示現有格主
+  const owners = Object.values(allOwners).filter(o=>!o.inactive && !o.isJC); // 只顯示現有格主（JC 寄賣格主沒有刮板）
   const ownerHtml = '<option value="">所有格主／店內</option>'
     + '<option value="__store__">店內商品</option>'
     + owners.map(o=>`<option value="${o.id}">${o.name}（${(o.cells||[]).join('、')}）</option>`).join('');
@@ -3096,7 +3112,7 @@ window.openProductActionModal = async function(productId, action) {
     const ownerOverrideHtml = p.type==='owner'
       ? `<div class="field-group mt-8">
           <label class="field-label">歸屬格主 <span style="color:var(--text3);font-size:11px;">（若格子已轉給新格主，可改回原本的格主，避免金額算給新格主）</span></label>
-          <select id="paction-scrap-owner-select" style="width:100%;">${Object.values(allOwners).map(o=>`<option value="${o.id}" ${owner&&o.id===owner.id?'selected':''}>${o.name}${o.inactive?'（已退租）':''}</option>`).join('')}</select>
+          <select id="paction-scrap-owner-select" style="width:100%;">${Object.values(allOwners).filter(o=>!o.isJC).map(o=>`<option value="${o.id}" ${owner&&o.id===owner.id?'selected':''}>${o.name}${o.inactive?'（已退租）':''}</option>`).join('')}</select>
         </div>`
       : '';
     document.getElementById('product-action-body').innerHTML =
@@ -3198,7 +3214,7 @@ window.openScrapModal = async function() {
   if(currentProduct.type==='owner') {
     ownerGroup.classList.remove('hidden');
     const sel = document.getElementById('scrap-owner-select');
-    sel.innerHTML = Object.values(allOwners).map(o=>`<option value="${o.id}">${o.name}${o.inactive?'（已退租）':''}</option>`).join('');
+    sel.innerHTML = Object.values(allOwners).filter(o=>!o.isJC).map(o=>`<option value="${o.id}">${o.name}${o.inactive?'（已退租）':''}</option>`).join('');
     sel.value = owner ? owner.id : '';
   } else {
     ownerGroup.classList.add('hidden');
@@ -3268,7 +3284,7 @@ window.onLightningTypeChange = function() {
 
 window.populateLightningRentOwner = function() {
   const ownerSel = document.getElementById('lightning-rent-owner');
-  const owners = Object.values(allOwners).filter(o=>!o.inactive);
+  const owners = Object.values(allOwners).filter(o=>!o.inactive && !o.isJC);
   ownerSel.innerHTML = owners.map(o=>`<option value="${o.id}">${o.name}</option>`).join('');
   populateLightningRentCell();
   ownerSel.onchange = populateLightningRentCell;
@@ -3965,7 +3981,7 @@ window.toggleLightningOwner = function() { toggleLightningType(); };
 
 function populateLightningRentSelects() {
   const ownerSel = document.getElementById('lightning-rent-owner');
-  const owners = Object.values(allOwners).filter(o=>!o.inactive);
+  const owners = Object.values(allOwners).filter(o=>!o.inactive && !o.isJC);
   ownerSel.innerHTML = owners.map(o=>`<option value="${o.id}">${o.name}</option>`).join('');
   ownerSel.onchange = function() {
     const owner = allOwners[ownerSel.value];
@@ -4239,10 +4255,10 @@ window.renderJC = function() {
 
 function populateJCOwnerSelect() {
   const sel = document.getElementById('jc-item-owner'); if(!sel) return;
-  const owners = Object.values(allOwners).filter(o=>!o.inactive).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const owners = Object.values(allOwners).filter(o=>!o.inactive && o.isJC).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   const html = owners.length
     ? '<option value="">請選擇格主</option>'+owners.map(o=>`<option value="${o.id}">${jcEsc(o.name)}</option>`).join('')
-    : '<option value="">尚無格主，請先到「格主」新增</option>';
+    : '<option value="">尚無 JC 格主，請先到「格主」新增並勾選 JC 寄賣格主</option>';
   if(sel.dataset.sig!==html) { const cur=sel.value; sel.innerHTML=html; sel.dataset.sig=html; if(cur) sel.value=cur; }
 }
 
