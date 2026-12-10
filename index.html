@@ -243,6 +243,7 @@ select option{background:var(--surface2);}
             <option value="lightning_rent">閃電登帳：格子租金</option>
             <option value="lightning_owner">閃電登帳：格主刮板</option>
             <option value="payout_deduction">格主撥款扣款</option>
+            <option value="jc">JC 寄賣商品</option>
           </select>
           <select id="tx-date-filter" style="font-size:13px;padding:6px 10px;flex:1;min-width:130px;" onchange="renderRecentTx()">
             <option value="">全部日期</option>
@@ -567,6 +568,84 @@ select option{background:var(--surface2);}
     </div>
 
     <!-- EXPENSE -->
+    <!-- ===== JC 寄賣專區 ===== -->
+    <div id="page-jc" class="page">
+      <div class="section-title">🧸 JC 專區 <span class="sub">寄賣商品</span></div>
+      <div class="toggle-group" style="margin-bottom:12px;">
+        <button class="toggle-btn active" id="jc-tab-item" onclick="switchJCTab('item')">新增商品</button>
+        <button class="toggle-btn" id="jc-tab-board" onclick="switchJCTab('board')">新增刮板</button>
+        <button class="toggle-btn" id="jc-tab-post" onclick="switchJCTab('post')">JC登帳</button>
+        <button class="toggle-btn" id="jc-tab-sold" onclick="switchJCTab('sold')">完售區</button>
+      </div>
+
+      <!-- 新增商品 -->
+      <div id="jc-pane-item">
+        <div class="card">
+          <div class="card-header"><div class="card-title" id="jc-item-form-title">➕ 新增 JC 商品</div></div>
+          <div class="field-group"><label class="field-label">商品名稱</label><input type="text" id="jc-item-name" placeholder="例：JC 小兔子 M 號"></div>
+          <div class="form-row">
+            <div class="field-group"><label class="field-label">成本金額</label><input type="number" id="jc-item-cost" min="0" placeholder="0"></div>
+            <div class="field-group"><label class="field-label">格主（寄賣方）</label><select id="jc-item-owner"></select></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">銷售方式（擇一）</label>
+            <div class="toggle-group">
+              <button type="button" class="toggle-btn active" id="jc-mode-direct" onclick="setJCItemMode('direct')">直購</button>
+              <button type="button" class="toggle-btn" id="jc-mode-game" onclick="setJCItemMode('game')">遊戲套</button>
+            </div>
+          </div>
+          <div class="field-group" id="jc-item-price-wrap"><label class="field-label">直購金額</label><input type="number" id="jc-item-price" min="0" placeholder="0"></div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-primary" style="flex:1;" onclick="saveJCItem()" id="jc-item-save-btn">新增商品</button>
+            <button class="btn btn-secondary hidden" id="jc-item-cancel-btn" onclick="resetJCItemForm()">取消修改</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">📦 商品庫（尚未售出）</div></div>
+          <div id="jc-item-list"></div>
+        </div>
+      </div>
+
+      <!-- 新增刮板 -->
+      <div id="jc-pane-board" class="hidden">
+        <div class="card">
+          <div class="card-header"><div class="card-title">🎴 新增 JC 刮板</div></div>
+          <div class="field-group"><label class="field-label">刮板名稱</label><input type="text" id="jc-board-name" placeholder="例：JC 兔子全套"></div>
+          <div class="field-group"><label class="field-label">條碼（選填）</label><input type="text" id="jc-board-barcode" placeholder="未填會自動產生"></div>
+          <div class="form-row">
+            <div class="field-group"><label class="field-label">總刮數</label><input type="number" id="jc-board-draws" min="1" oninput="updateJCBoardSummary()"></div>
+            <div class="field-group"><label class="field-label">單抽售價</label><input type="number" id="jc-board-price" min="0" oninput="updateJCBoardSummary()"></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">選擇商品（可複選，僅列出「遊戲套」且未使用的商品）</label>
+            <div id="jc-board-items"></div>
+          </div>
+          <div id="jc-board-summary" class="alert alert-info"></div>
+          <button class="btn btn-primary" style="width:100%;" onclick="createJCBoard()">建立刮板</button>
+        </div>
+      </div>
+
+      <!-- JC 登帳 -->
+      <div id="jc-pane-post" class="hidden">
+        <div class="toggle-group" style="margin-bottom:12px;">
+          <button class="toggle-btn active" id="jc-post-mode-direct" onclick="setJCPostMode('direct')">直購</button>
+          <button class="toggle-btn" id="jc-post-mode-game" onclick="setJCPostMode('game')">遊戲套</button>
+        </div>
+        <div id="jc-post-list"></div>
+      </div>
+
+      <!-- 完售區 -->
+      <div id="jc-pane-sold" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">✅ 完售區</div>
+            <select id="jc-sold-month" style="font-size:13px;padding:6px 10px;width:auto;" onchange="renderJCSold()"><option value="">全部月份</option></select>
+          </div>
+          <div id="jc-sold-list"></div>
+        </div>
+      </div>
+    </div>
+
     <div id="page-expense" class="page">
       <div class="section-title">💸 支出記錄</div>
       <div class="card">
@@ -689,6 +768,9 @@ select option{background:var(--surface2);}
     <button class="bottomnav-item" onclick="switchPage('expense',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>支出</span>
     </button>
+    <button class="bottomnav-item" onclick="switchPage('jc',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg><span>JC</span>
+    </button>
   </nav>
 
   <button class="lightning-btn" onclick="openLightningModal()" title="閃電登帳">⚡</button>
@@ -697,6 +779,30 @@ select option{background:var(--surface2);}
 <!-- ===== MODALS ===== -->
 
 <!-- NEW OWNER -->
+<!-- JC 直購登帳 -->
+<div class="modal-overlay" id="modal-jc-post">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">🧸 JC 直購登帳</div><button class="modal-close" onclick="closeModal('modal-jc-post')">✕</button></div>
+    <div id="jc-post-info" class="alert alert-info"></div>
+    <div class="form-row">
+      <div class="field-group"><label class="field-label">售價</label><input type="number" id="jc-post-amount" min="0"></div>
+      <div class="field-group"><label class="field-label">付款方式</label>
+        <select id="jc-post-payment" onchange="document.getElementById('jc-post-transfer').classList.toggle('hidden', this.value!=='transfer')"><option value="cash">現金</option><option value="transfer">轉帳</option></select>
+      </div>
+    </div>
+    <div id="jc-post-transfer" class="hidden">
+      <div class="field-group"><label class="field-label">轉帳末五碼（選填）</label><input type="text" id="jc-post-code" maxlength="10"></div>
+      <label class="confirm-check-label"><input type="checkbox" id="jc-post-transfer-confirmed"><span style="font-size:14px;">✅ 已當場確認客人轉帳成功</span></label>
+    </div>
+    <div class="field-group"><label class="field-label">交易日期 <span style="color:var(--text3);font-size:11px;">（補登時可修改）</span></label><input type="date" id="jc-post-date" style="width:100%;"></div>
+    <div class="field-group"><label class="field-label">備註（可留空）</label><input type="text" id="jc-post-note" placeholder="折扣原因等..."></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('modal-jc-post')">取消</button>
+      <button class="btn btn-primary" onclick="submitJCDirect()">確認登帳</button>
+    </div>
+  </div>
+</div>
+
 <!-- STORE REVENUE DETAIL -->
 <div class="modal-overlay" id="modal-store-revenue-detail">
   <div class="modal" style="max-width:680px;">
@@ -1199,6 +1305,7 @@ async function initApp() {
   populateReportMonths();
   setupRealtimeListeners();
   setupExpenseListener();
+  setupJCListener();
   if(isBoss){ renderTransferList(); setupPayoutsListener(); checkRentShortfalls(); }
   // 支出日期預設今天
   setTimeout(()=>{
@@ -1229,10 +1336,11 @@ function setupRealtimeListeners() {
     if(isBoss) { renderTransferList(); if(document.getElementById('page-boss')?.classList.contains('active')) renderPayoutBoard(); }
     if(currentProduct) loadProductTransactions();
     if(txHistoryProductId && document.getElementById('modal-product-tx-history')?.classList.contains('open')) renderTxHistoryList();
+    refreshJCIfActive();
   });
   onSnapshot(collection(db,'products'), snap => {
     snap.forEach(d => { allProducts[d.id]={id:d.id,...d.data()}; });
-    renderProductsList(); renderQuickList();
+    renderProductsList(); renderQuickList(); refreshJCIfActive();
   });
   onSnapshot(collection(db,'owners'), snap => {
     snap.forEach(d => { allOwners[d.id]={id:d.id,...d.data()}; });
@@ -1267,6 +1375,7 @@ window.switchPage = function(page, el) {
   if(page==='boss' && isBoss) { checkRentShortfalls(); renderPayoutBoard(); }
   if(page==='print') initPrintPage();
   if(page==='expense') { populateExpenseMonthFilter(); renderExpenseList(); renderExpenseSummary(); }
+  if(page==='jc') renderJC();
 };
 window.onDashMonthChange = function() {
   renderDashboard();
@@ -1353,7 +1462,7 @@ async function renderDashboard() {
   const totalRev = confirmed.reduce((s,tx) => s+(tx.amount||0), 0);
   let storeRevenue = 0;
   // 店內商品：直接計入
-  confirmed.filter(tx=>tx.productType==='store').forEach(tx=>storeRevenue+=(tx.amount||0));
+  confirmed.filter(tx=>tx.productType==='store' && !isJCTx(tx)).forEach(tx=>storeRevenue+=(tx.amount||0)); // JC 寄賣商品只計入分潤（下方）
   // 格主商品手續費：只計算「已完刮且無待核帳」的刮板，每張只算一次
   const settledProdsSet = new Set();
   Object.values(allProducts).filter(p=>{
@@ -1371,6 +1480,8 @@ async function renderDashboard() {
     const fee   = owner ? owner.feeRate/100 : 0.1;
     storeRevenue += total*fee;
   });
+  // JC 寄賣：只有店內分潤部分計入店內收益
+  jcSettlements().filter(x=>x.date>=startDate && x.date<endDate).forEach(x=>{ storeRevenue += x.storeShare; });
   const pendingTotal = pending.reduce((s,tx) => s+(tx.amount||0),0);
 
   // 計算本期支出（「格主費用」是撥給格主的錢，本來就沒被算進店內收益，這裡要排除，不然會重複扣）
@@ -1408,7 +1519,7 @@ window.openStoreRevenueDetail = function() {
     const d = tx.createdAt.toDate();
     return d>=startDate && d<endDate;
   });
-  const storeItemTxs = confirmed.filter(tx=>tx.productType==='store')
+  const storeItemTxs = confirmed.filter(tx=>tx.productType==='store' && !isJCTx(tx))
     .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
 
   const feeItems = [];
@@ -1428,6 +1539,7 @@ window.openStoreRevenueDetail = function() {
     feeItems.push({prod, owner, feeAmount: total*fee, ct: getLastTxDate(prod.id)||(prod.completedAt?.toDate?prod.completedAt.toDate():new Date(prod.completedAt))});
   });
   feeItems.sort((a,b)=>b.ct-a.ct);
+  const jcItemsDetail = jcSettlements().filter(x=>x.date>=startDate && x.date<endDate).sort((a,b)=>b.date-a.date);
 
   // 支出明細：全部分類都列出（含「格主費用」），但「格主費用」不影響店內收益淨額
   const periodExpenses = allExpenses.filter(e=>{
@@ -1442,7 +1554,7 @@ window.openStoreRevenueDetail = function() {
     ? (document.getElementById('dash-month-input')?.value||'本月')
     : (dashboardMode==='today' ? '今日' : document.getElementById('dash-date-input')?.value||'選定日期');
 
-  revenueDetailData = {storeItemTxs, feeItems, periodExpenses, periodLabel};
+  revenueDetailData = {storeItemTxs, feeItems, jcItemsDetail, periodExpenses, periodLabel};
   revenueExpandedIncomeCat = null;
   revenueExpandedExpenseCat = null;
   renderStoreRevenueDetailBody();
@@ -1460,13 +1572,14 @@ window.toggleRevenueExpenseCat = function(cat) {
 
 function renderStoreRevenueDetailBody() {
   if(!revenueDetailData) return;
-  const {storeItemTxs, feeItems, periodExpenses, periodLabel} = revenueDetailData;
+  const {storeItemTxs, feeItems, jcItemsDetail, periodExpenses, periodLabel} = revenueDetailData;
   const catName = {staff:'工讀生費用',salary:'工讀生費用',meal:'餐費',ownerFee:'格主費用',shipping:'運費',purchase:'進貨',rent:'店租水電',other:'其他'};
   const catOrder = ['salary','meal','ownerFee','shipping','purchase','rent','other'];
 
   const storeItemTotal = storeItemTxs.reduce((s,tx)=>s+(tx.amount||0),0);
   const feeTotal = feeItems.reduce((s,f)=>s+f.feeAmount,0);
-  const incomeTotal = storeItemTotal + feeTotal;
+  const jcTotal = jcItemsDetail.reduce((s,x)=>s+x.storeShare,0);
+  const incomeTotal = storeItemTotal + feeTotal + jcTotal;
 
   const expGroups = {};
   periodExpenses.forEach(e=>{
@@ -1496,7 +1609,7 @@ function renderStoreRevenueDetailBody() {
     </div>`;
 
   let html = `<div style="font-weight:700;margin:10px 0 4px;">🟢 收入明細（合計 $${Math.round(incomeTotal).toLocaleString()}）</div>`;
-  if(storeItemTxs.length===0 && feeItems.length===0) {
+  if(storeItemTxs.length===0 && feeItems.length===0 && jcItemsDetail.length===0) {
     html += '<div class="empty-state" style="padding:12px;"><p>此區間尚無收入</p></div>';
   } else {
     if(storeItemTxs.length) {
@@ -1519,6 +1632,18 @@ function renderStoreRevenueDetailBody() {
           return `<div class="tx-item" style="padding:8px 12px;margin-bottom:6px;">
               <div class="tx-header"><span style="font-size:13px;">${owner?owner.name:'未知格主'}</span><span style="font-weight:700;color:var(--owner);">+$${Math.round(feeAmount).toLocaleString()}</span></div>
               <div class="tx-meta"><span>${dt}</span><span>格子 ${prod.cellId||'-'}</span><span>費率 ${owner?owner.feeRate:10}%</span></div>
+            </div>`;
+        }).join('') + '</div>';
+      }
+    }
+    if(jcItemsDetail.length) {
+      html += catRow('jc','JC 寄賣店內分潤', jcTotal, jcItemsDetail.length, revenueExpandedIncomeCat==='jc', 'toggleRevenueIncomeCat');
+      if(revenueExpandedIncomeCat==='jc') {
+        html += '<div style="padding:0 0 8px 18px;">' + jcItemsDetail.map(x=>{
+          const dt = x.date.toLocaleString('zh-TW',{month:'2-digit',day:'2-digit'});
+          return `<div class="tx-item" style="padding:8px 12px;margin-bottom:6px;">
+              <div class="tx-header"><span style="font-size:13px;">${jcEsc(x.name)}</span><span style="font-weight:700;color:var(--owner);">+$${x.storeShare.toLocaleString()}</span></div>
+              <div class="tx-meta"><span>${dt}</span><span>${x.mode==='direct'?'直購':'遊戲套'}</span><span>收入 $${x.revenue.toLocaleString()}</span><span>成本 $${x.cost.toLocaleString()}</span><span>格主 ${jcEsc(jcOwnerName(x.ownerId))} 得 $${x.ownerShare.toLocaleString()}</span></div>
             </div>`;
         }).join('') + '</div>';
       }
@@ -1567,6 +1692,7 @@ function populateDateFilter() {
 
 // 依「登帳分類」判斷交易屬於哪一類，供近期交易篩選使用
 function getTxCategory(tx) {
+  if(isJCTx(tx)) return 'jc';
   if(tx.isPayoutDeduction) return 'payout_deduction';
   if(tx.isLightning) {
     if(tx.lightningType==='store_scratch') return 'lightning_store_scratch';
@@ -2278,7 +2404,7 @@ window.renderQuickList = function() {
   el.innerHTML=products.map(p=>{
     const owner=p.cellId?getOwnerByCell(p.cellId):null;
     const isBlindbox=p.subType==='blindbox';
-    const typeLabel=p.type==='store'?(isBlindbox?'📦 盲盒':'🎴 店內'):'🏪 '+(p.cellId||'')+' '+(owner?owner.name:'');
+    const typeLabel=p.type==='store'?(p.isJC?'🧸 JC':(isBlindbox?'📦 盲盒':'🎴 店內')):'🏪 '+(p.cellId||'')+' '+(owner?owner.name:'');
     const priceLabel=isBlindbox?'$'+p.currentPrice+'/個':'$'+p.currentPrice+'/抽';
     const progressLabel=isBlindbox?'已售 '+(p.soldCount||p.drawnCount||0)+'個':'進度 '+(p.drawnCount||0)+'/'+(p.totalDraws||'?');
     return '<div class="quick-item" data-qpid="'+p.id+'" style="padding:12px;border-radius:8px;cursor:pointer;border:1px solid var(--border);margin-bottom:6px;background:var(--surface2);">'
@@ -3361,7 +3487,12 @@ window.downloadReport = async function() {
     ownerPayoutTotal+=Math.round(confirmedTotal*(1-fee));
   });
   // 店內收益 = 總營業額 - 格主可得
-  const storeRev = totalRev - ownerPayoutTotal;
+  // JC 寄賣：營業額中的 JC 收入先扣掉，再加回當月認列的店內分潤
+  const jcRevMonth = allConfirmed.filter(isJCTx).reduce((s,tx)=>s+(tx.amount||0),0);
+  const jcSetMonth = jcSettlements().filter(x=>x.date>=start && x.date<end);
+  const jcStoreShare = jcSetMonth.reduce((s,x)=>s+x.storeShare,0);
+  const jcOwnerShare = jcSetMonth.reduce((s,x)=>s+x.ownerShare,0);
+  const storeRev = totalRev - ownerPayoutTotal - jcRevMonth + jcStoreShare;
   const toD=x=>typeof x==='string'?x:(x?.toDate?x.toDate().toISOString().slice(0,10):'');
   const monthExpenses=allExpenses.filter(e=>toD(e.expenseDate).startsWith(monthStr));
   const totalExp=monthExpenses.reduce((s,e)=>s+(e.amount||0),0);
@@ -3372,6 +3503,9 @@ window.downloadReport = async function() {
     ['CLK Toys POS 月報表', monthStr],[],
     ['總營業額（已確認）', totalRev],
     ['格主應撥款（已扣除）', ownerPayoutTotal],
+    ['其中 JC 營業額（不直接算店內收益）', jcRevMonth],
+    ['JC 店內分潤（已計入店內收益）', jcStoreShare],
+    ['JC 格主應得（本月認列）', jcOwnerShare],
     ['店內收益（總營業額-格主可得）', Math.round(storeRev)],
     ['支出合計（含格主費用）', totalExp],
     ['店內淨收益（店內收益-支出，不含格主費用）', Math.round(storeRev)-totalExpExclOwnerFee],
@@ -3417,6 +3551,12 @@ window.downloadReport = async function() {
   });
   if(!ws2data.length) ws2data.push(['本月無格主結算']);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ws2data), '格主應撥款');
+
+  // ===== JC 分潤 =====
+  const wsJC=[['日期','商品','方式','刮板','格主','收入','成本','利潤','店內分潤','格主應得','撥款']];
+  jcSetMonth.sort((a,b)=>a.date-b.date).forEach(x=>wsJC.push([x.date.toLocaleDateString('zh-TW'),x.name,x.mode==='direct'?'直購':'遊戲套',x.boardName,jcOwnerName(x.ownerId),x.revenue,x.cost,x.profit,x.storeShare,x.ownerShare,x.payoutId?'已撥款':'未撥款']));
+  wsJC.push(['合計','','','','',jcSetMonth.reduce((s,x)=>s+x.revenue,0),jcSetMonth.reduce((s,x)=>s+x.cost,0),jcSetMonth.reduce((s,x)=>s+x.profit,0),jcStoreShare,jcOwnerShare,'']);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsJC), 'JC分潤');
 
   // ===== 交易明細 =====
   const allMonthTxs=allTxs.filter(tx=>{ const dt=tx.createdAt?.toDate(); return dt&&dt>=start&&dt<end; });
@@ -3897,7 +4037,14 @@ window.downloadSettlementReport = async function(day, selYear, selMonth) {
     wsData.push(['合計','','','','',totalGet,'']);
     wsData.push([]);
   });
-  if(!Object.keys(ownerMap).length) wsData.push(['此結帳日無待撥款項目']);
+  const jcDl = jcSettlements().filter(x=>!x.payoutId && x.date>=periodStart && x.date<periodEnd && allOwners[x.ownerId]?.settleDay===day);
+  if(jcDl.length){
+    wsData.push(['【JC 寄賣分潤】']);
+    wsData.push(['日期','商品','格主','收入','成本','店內分潤','格主應得']);
+    jcDl.forEach(x=>wsData.push([x.date.toLocaleDateString('zh-TW'),x.name,jcOwnerName(x.ownerId),x.revenue,x.cost,x.storeShare,x.ownerShare]));
+    wsData.push(['合計','','','','','',jcDl.reduce((s,x)=>s+x.ownerShare,0)]);
+  }
+  if(!Object.keys(ownerMap).length && !jcDl.length) wsData.push(['此結帳日無待撥款項目']);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(wsData),settleDateLabel.replace(/\//g,'-'));
   XLSX.writeFile(wb,'CLK-結帳-'+settleDateLabel.replace(/\//g,'-')+'.xlsx');
   showToast('📥 結帳清單下載中...');
@@ -4030,6 +4177,414 @@ function renderPrintRecords() {
   }).join('');
 }
 
+// ===== JC 寄賣專區 =====
+// 資料模型：
+//  - jcItems：每個 JC 商品 {name, cost, ownerId, mode:'direct'|'game', directPrice, boardId, soldTxId, deleted}
+//  - 遊戲套刮板＝一般 products 文件，加上 isJC:true、jcItemIds、jcCost，沿用現有掃碼登帳／完刮／廢套
+//  - 直購登帳＝一筆 isJC 交易（productId:null），soldTxId 記在商品上
+// 商品狀態一律由實際資料推算（不另存狀態），所以刪除直購交易、廢套刮板時，商品會自動回到可用
+let allJCItems = [];
+let jcTab = 'item';
+let jcItemMode = 'direct';
+let jcPostMode = 'direct';
+let jcEditingItemId = null;
+let jcPostingItemId = null;
+const jcBoardSelected = new Set();
+
+function jcEsc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isJCTx(tx){ return !!(tx && (tx.isJC || (tx.productId && allProducts[tx.productId]?.isJC))); }
+
+function setupJCListener() {
+  onSnapshot(collection(db,'jcItems'), snap=>{
+    allJCItems = []; snap.forEach(d=>allJCItems.push({id:d.id,...d.data()}));
+    refreshJCIfActive();
+  });
+}
+function refreshJCIfActive() {
+  if(document.getElementById('page-jc')?.classList.contains('active')) renderJC();
+}
+
+// 'available' 可用｜'inBoard' 已組入進行中刮板｜'sold' 已完售｜'deleted'
+function jcItemStatus(item) {
+  if(item.deleted) return 'deleted';
+  if(item.mode==='direct') {
+    return (item.soldTxId && allTxs.some(t=>t.id===item.soldTxId)) ? 'sold' : 'available';
+  }
+  const board = item.boardId ? allProducts[item.boardId] : null;
+  if(!board) return 'available';
+  if(board.status==='completed') return 'sold';
+  if(board.deleted || board.status==='scrapped') return 'available'; // 廢套／隱藏後商品釋放，可重新組套
+  return 'inBoard';
+}
+function jcOwnerName(id){ return allOwners[id]?.name || '未指定格主'; }
+function jcMoney(n){ return '$'+Math.round(n||0).toLocaleString(); }
+function jcDateStr(d){ return d ? `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}` : ''; }
+function jcMonthKey(d){ return d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` : ''; }
+
+window.switchJCTab = function(tab) {
+  jcTab = tab;
+  ['item','board','post','sold'].forEach(t=>{
+    document.getElementById('jc-pane-'+t).classList.toggle('hidden', t!==tab);
+    document.getElementById('jc-tab-'+t).classList.toggle('active', t===tab);
+  });
+  renderJC();
+};
+window.renderJC = function() {
+  populateJCOwnerSelect();
+  if(jcTab==='item') renderJCItemList();
+  else if(jcTab==='board') renderJCBoardForm();
+  else if(jcTab==='post') renderJCPost();
+  else renderJCSold();
+};
+
+function populateJCOwnerSelect() {
+  const sel = document.getElementById('jc-item-owner'); if(!sel) return;
+  const owners = Object.values(allOwners).filter(o=>!o.inactive).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const html = owners.length
+    ? '<option value="">請選擇格主</option>'+owners.map(o=>`<option value="${o.id}">${jcEsc(o.name)}</option>`).join('')
+    : '<option value="">尚無格主，請先到「格主」新增</option>';
+  if(sel.dataset.sig!==html) { const cur=sel.value; sel.innerHTML=html; sel.dataset.sig=html; if(cur) sel.value=cur; }
+}
+
+// ----- 新增商品 -----
+window.setJCItemMode = function(mode) {
+  jcItemMode = mode;
+  document.getElementById('jc-mode-direct').classList.toggle('active', mode==='direct');
+  document.getElementById('jc-mode-game').classList.toggle('active', mode==='game');
+  document.getElementById('jc-item-price-wrap').classList.toggle('hidden', mode!=='direct');
+};
+window.resetJCItemForm = function() {
+  jcEditingItemId = null;
+  ['jc-item-name','jc-item-cost','jc-item-price'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('jc-item-owner').value='';
+  document.getElementById('jc-item-form-title').textContent='➕ 新增 JC 商品';
+  document.getElementById('jc-item-save-btn').textContent='新增商品';
+  document.getElementById('jc-item-cancel-btn').classList.add('hidden');
+  setJCItemMode('direct');
+};
+window.saveJCItem = async function() {
+  const name = document.getElementById('jc-item-name').value.trim();
+  const cost = parseFloat(document.getElementById('jc-item-cost').value);
+  const ownerId = document.getElementById('jc-item-owner').value;
+  const price = parseFloat(document.getElementById('jc-item-price').value);
+  if(!name){ showToast('請填寫商品名稱'); return; }
+  if(isNaN(cost)||cost<0){ showToast('請填寫成本金額'); return; }
+  if(!ownerId){ showToast('請選擇格主'); return; }
+  if(jcItemMode==='direct' && (isNaN(price)||price<0)){ showToast('直購商品請填寫直購金額'); return; }
+  const data = {name, cost, ownerId, mode:jcItemMode, directPrice: jcItemMode==='direct'?price:null};
+  if(jcEditingItemId) {
+    const item = allJCItems.find(i=>i.id===jcEditingItemId);
+    if(!item || jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法修改'); return; }
+    await updateDoc(doc(db,'jcItems',jcEditingItemId), data);
+    showToast('✅ 商品已更新');
+  } else {
+    await addDoc(collection(db,'jcItems'), {...data, deleted:false, createdAt:serverTimestamp(), createdByEmail:currentUser.email});
+    showToast('✅ 商品已新增');
+  }
+  resetJCItemForm();
+};
+window.editJCItem = function(id) {
+  const item = allJCItems.find(i=>i.id===id); if(!item) return;
+  if(jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法修改'); return; }
+  jcEditingItemId = id;
+  document.getElementById('jc-item-name').value = item.name||'';
+  document.getElementById('jc-item-cost').value = item.cost??'';
+  document.getElementById('jc-item-owner').value = item.ownerId||'';
+  document.getElementById('jc-item-price').value = item.directPrice??'';
+  document.getElementById('jc-item-form-title').textContent='✏️ 修改 JC 商品';
+  document.getElementById('jc-item-save-btn').textContent='儲存修改';
+  document.getElementById('jc-item-cancel-btn').classList.remove('hidden');
+  setJCItemMode(item.mode==='game'?'game':'direct');
+  window.scrollTo({top:0, behavior:'smooth'});
+};
+window.deleteJCItem = async function(id) {
+  const item = allJCItems.find(i=>i.id===id); if(!item) return;
+  if(jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法刪除'); return; }
+  if(!confirm(`確定要刪除商品「${item.name}」？`)) return;
+  await updateDoc(doc(db,'jcItems',id), {deleted:true, deletedAt:serverTimestamp()});
+  jcBoardSelected.delete(id);
+  if(jcEditingItemId===id) resetJCItemForm();
+  showToast('🗑️ 商品已刪除');
+};
+function renderJCItemList() {
+  const el = document.getElementById('jc-item-list'); if(!el) return;
+  const items = allJCItems.map(i=>({i, st:jcItemStatus(i)})).filter(x=>x.st==='available'||x.st==='inBoard')
+    .sort((a,b)=>(b.i.createdAt?.seconds||0)-(a.i.createdAt?.seconds||0));
+  if(!items.length){ el.innerHTML='<div class="empty-state"><div class="icon">🧸</div><p>尚無商品，請先新增</p></div>'; return; }
+  el.innerHTML = items.map(({i,st})=>{
+    const modeBadge = i.mode==='direct' ? `<span class="badge badge-store">直購 ${jcMoney(i.directPrice)}</span>` : '<span class="badge badge-owner">遊戲套</span>';
+    const stBadge = st==='inBoard' ? `<span class="badge badge-pending">已組入「${jcEsc(allProducts[i.boardId]?.name||'刮板')}」</span>` : '';
+    return `<div class="tx-item" style="padding:10px 12px;margin-bottom:6px;">
+      <div class="flex-between">
+        <div><div style="font-weight:600;">${jcEsc(i.name)}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(i.ownerId))}　成本 ${jcMoney(i.cost)}</div></div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${st==='available'?`<button class="btn btn-ghost btn-xs" onclick="editJCItem('${i.id}')">✏️</button><button class="btn btn-ghost btn-xs" onclick="deleteJCItem('${i.id}')">🗑️</button>`:''}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${modeBadge}${stBadge}</div>
+    </div>`;
+  }).join('');
+}
+
+// ----- 新增刮板 -----
+function jcAvailableGameItems() {
+  return allJCItems.filter(i=>i.mode==='game' && jcItemStatus(i)==='available')
+    .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+}
+function renderJCBoardForm() {
+  const el = document.getElementById('jc-board-items'); if(!el) return;
+  const avail = jcAvailableGameItems();
+  const availIds = new Set(avail.map(i=>i.id));
+  [...jcBoardSelected].forEach(id=>{ if(!availIds.has(id)) jcBoardSelected.delete(id); }); // 已被用掉／刪除的不保留勾選
+  if(!avail.length) {
+    el.innerHTML = '<div class="empty-state" style="padding:12px;"><p>目前沒有可用的遊戲套商品，請先到「新增商品」建立</p></div>';
+  } else {
+    el.innerHTML = avail.map(i=>`
+      <label class="tx-item" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;">
+        <input type="checkbox" ${jcBoardSelected.has(i.id)?'checked':''} onchange="toggleJCBoardItem('${i.id}',this.checked)" style="width:auto;">
+        <span style="flex:1;"><span style="font-weight:600;">${jcEsc(i.name)}</span>
+          <span style="display:block;font-size:12px;color:var(--text2);">格主：${jcEsc(jcOwnerName(i.ownerId))}</span></span>
+        <span style="font-weight:700;">${jcMoney(i.cost)}</span>
+      </label>`).join('');
+  }
+  updateJCBoardSummary();
+}
+window.toggleJCBoardItem = function(id, checked) {
+  if(checked) jcBoardSelected.add(id); else jcBoardSelected.delete(id);
+  updateJCBoardSummary();
+};
+function updateJCBoardSummary() {
+  const el = document.getElementById('jc-board-summary'); if(!el) return;
+  const cost = [...jcBoardSelected].reduce((s,id)=>s+(allJCItems.find(i=>i.id===id)?.cost||0),0);
+  const draws = parseInt(document.getElementById('jc-board-draws')?.value)||0;
+  const price = parseFloat(document.getElementById('jc-board-price')?.value)||0;
+  const full = draws*price;
+  el.innerHTML = `已選 <strong>${jcBoardSelected.size}</strong> 件商品，本套總成本 <strong>${jcMoney(cost)}</strong>`
+    + (full>0 ? `<br>滿刮預估收入 <strong>${jcMoney(full)}</strong>，預估毛利 <strong style="color:${full-cost>=0?'var(--store)':'var(--danger)'};">${full-cost<0?'-':''}${jcMoney(Math.abs(full-cost))}</strong>` : '');
+}
+window.createJCBoard = async function() {
+  const name = document.getElementById('jc-board-name').value.trim();
+  const barcodeIn = document.getElementById('jc-board-barcode').value.trim();
+  const totalDraws = parseInt(document.getElementById('jc-board-draws').value);
+  const unitPrice = parseFloat(document.getElementById('jc-board-price').value);
+  if(!name){ showToast('請填寫刮板名稱'); return; }
+  if(!totalDraws||totalDraws<1){ showToast('請填寫總刮數'); return; }
+  if(isNaN(unitPrice)||unitPrice<0){ showToast('請填寫單抽售價'); return; }
+  const availIds = new Set(jcAvailableGameItems().map(i=>i.id));
+  const ids = [...jcBoardSelected].filter(id=>availIds.has(id));
+  if(!ids.length){ showToast('請至少選擇一件商品'); return; }
+  if(barcodeIn && Object.values(allProducts).some(p=>!p.deleted && p.barcode===barcodeIn)){ showToast('⚠️ 此條碼已被其他商品使用'); return; }
+  const jcCost = ids.reduce((s,id)=>s+(allJCItems.find(i=>i.id===id)?.cost||0),0);
+  const ref = await addDoc(collection(db,'products'), {
+    barcode: barcodeIn || ('JC-'+Date.now()), name,
+    type:'store', subType:'lottery', cellId:null, storeCellId:null, ownerId:null,
+    totalDraws, unitPrice, currentPrice:unitPrice, tiers:[],
+    drawnCount:0, soldCount:0, status:'active', totalRevenue:0, finalAmount:null, completedAt:null,
+    isJC:true, jcItemIds:ids, jcCost,
+    createdAt:serverTimestamp()
+  });
+  await Promise.all(ids.map(id=>updateDoc(doc(db,'jcItems',id),{boardId:ref.id})));
+  jcBoardSelected.clear();
+  ['jc-board-name','jc-board-barcode','jc-board-draws','jc-board-price'].forEach(id=>document.getElementById(id).value='');
+  showToast(`✅ 刮板已建立，總成本 ${jcMoney(jcCost)}`);
+  renderJCBoardForm();
+};
+
+// ----- JC 登帳 -----
+window.setJCPostMode = function(mode) {
+  jcPostMode = mode;
+  document.getElementById('jc-post-mode-direct').classList.toggle('active', mode==='direct');
+  document.getElementById('jc-post-mode-game').classList.toggle('active', mode==='game');
+  renderJCPost();
+};
+function renderJCPost() {
+  const el = document.getElementById('jc-post-list'); if(!el) return;
+  if(jcPostMode==='direct') {
+    const items = allJCItems.filter(i=>i.mode==='direct' && jcItemStatus(i)==='available')
+      .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    if(!items.length){ el.innerHTML='<div class="card"><div class="empty-state"><div class="icon">🧸</div><p>目前沒有可直購的商品</p></div></div>'; return; }
+    el.innerHTML = items.map(i=>`
+      <div class="card" style="padding:14px;margin-bottom:10px;">
+        <div class="flex-between">
+          <div><div style="font-weight:700;">${jcEsc(i.name)}</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(i.ownerId))}　成本 ${jcMoney(i.cost)}</div></div>
+          <div style="text-align:right;"><div style="font-size:18px;font-weight:700;color:var(--store);">${jcMoney(i.directPrice)}</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="openJCPostModal('${i.id}')">登帳</button></div>
+        </div>
+      </div>`).join('');
+  } else {
+    const boards = Object.values(allProducts).filter(p=>p.isJC && !p.deleted && p.status==='active')
+      .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    if(!boards.length){ el.innerHTML='<div class="card"><div class="empty-state"><div class="icon">🎴</div><p>目前沒有進行中的 JC 刮板</p></div></div>'; return; }
+    el.innerHTML = boards.map(b=>{
+      const names = (b.jcItemIds||[]).map(id=>allJCItems.find(i=>i.id===id)?.name).filter(Boolean).map(jcEsc).join('、');
+      const pct = Math.round((b.drawnCount||0)/(b.totalDraws||1)*100);
+      return `<div class="card" style="padding:14px;margin-bottom:10px;">
+        <div class="flex-between">
+          <div><div style="font-weight:700;">${jcEsc(b.name)}</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px;">${names||'—'}</div></div>
+          <button class="btn btn-primary btn-sm" onclick="goJCBoardPost('${b.id}')">前往登帳</button>
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-top:8px;">
+          <span>單抽 <strong>${jcMoney(b.currentPrice)}</strong></span>
+          <span>進度 <strong>${b.drawnCount||0}/${b.totalDraws}</strong></span>
+          <span>已收 <strong>${jcMoney(b.totalRevenue)}</strong></span>
+          <span>成本 <strong>${jcMoney(b.jcCost)}</strong></span>
+        </div>
+        <div class="progress-bar" style="width:100%;margin-top:8px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    }).join('');
+  }
+}
+// 遊戲套沿用現有登帳流程（階梯價、轉帳核帳、完刮出貨都一樣），直接帶入該刮板
+window.goJCBoardPost = function(boardId) {
+  const btn = [...document.querySelectorAll('.bottomnav-item')].find(b=>b.getAttribute('onclick')?.includes("'register'"));
+  if(btn) switchPage('register', btn);
+  selectQuickProduct(boardId);
+};
+window.openJCPostModal = function(itemId) {
+  const item = allJCItems.find(i=>i.id===itemId); if(!item) return;
+  if(jcItemStatus(item)!=='available'){ showToast('此商品已售出'); return; }
+  jcPostingItemId = itemId;
+  document.getElementById('jc-post-info').innerHTML = `<strong>${jcEsc(item.name)}</strong>　格主：${jcEsc(jcOwnerName(item.ownerId))}　成本 ${jcMoney(item.cost)}`;
+  document.getElementById('jc-post-amount').value = item.directPrice??'';
+  document.getElementById('jc-post-payment').value = 'cash';
+  document.getElementById('jc-post-transfer').classList.add('hidden');
+  document.getElementById('jc-post-code').value = '';
+  document.getElementById('jc-post-transfer-confirmed').checked = false;
+  document.getElementById('jc-post-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('jc-post-note').value = '';
+  openModal('modal-jc-post');
+};
+window.submitJCDirect = async function() {
+  const item = allJCItems.find(i=>i.id===jcPostingItemId); if(!item) return;
+  if(jcItemStatus(item)!=='available'){ showToast('此商品已售出'); closeModal('modal-jc-post'); return; }
+  const amount = parseFloat(document.getElementById('jc-post-amount').value);
+  if(isNaN(amount)||amount<0){ showToast('請填寫售價'); return; }
+  const payment = document.getElementById('jc-post-payment').value;
+  const confirmedTransfer = document.getElementById('jc-post-transfer-confirmed').checked;
+  const paymentStatus = (payment!=='transfer'||confirmedTransfer) ? 'confirmed' : 'pending';
+  const note = document.getElementById('jc-post-note').value.trim();
+  const dateVal = document.getElementById('jc-post-date').value;
+  const todayStr = new Date().toISOString().split('T')[0];
+  let ts, isBackdate=false;
+  if(dateVal && dateVal!==todayStr) {
+    const [y,m,d] = dateVal.split('-').map(Number);
+    ts = Timestamp.fromDate(new Date(y,m-1,d,12,0,0)); isBackdate = true;
+  } else ts = serverTimestamp();
+  const txRef = await addDoc(collection(db,'transactions'),{
+    productId:null, productName:`JC直購：${item.name}`,
+    productType:'store', cellId:null, ownerId:item.ownerId||null,
+    qty:1, amount, paymentMethod:payment, paymentStatus,
+    transferCode: payment==='transfer' ? (document.getElementById('jc-post-code').value.trim()||null) : null,
+    note, batchCompleted:paymentStatus==='confirmed',
+    finalAmount: paymentStatus==='confirmed'?amount:null,
+    createdAt:ts, createdBy:currentUser.uid, createdByEmail:currentUser.email,
+    isBackdate, isJC:true, jcMode:'direct', jcItemId:item.id, jcCost:item.cost||0, jcOwnerId:item.ownerId||null
+  });
+  await updateDoc(doc(db,'jcItems',item.id), {soldTxId:txRef.id});
+  closeModal('modal-jc-post');
+  showToast('✅ 直購登帳完成，商品已移至完售區');
+};
+
+// ----- 分潤結算 -----
+// 規則：成本先還給格主；利潤 = 收入 - 成本；利潤>0 店內分 50%，其餘（成本＋另外 50%）給格主；
+//       利潤<=0（虧損）店內不分，收入全數給格主。
+// 直購：登帳（且已核帳）當天認列。遊戲套：完刮出貨且無待核帳時，以最後一筆登帳日認列；
+//       整套收入依各商品成本比例分配給各商品（不同格主的商品各自結算）。
+function jcSplit(item, name, mode, date, revenue, boardName) {
+  const cost = item.cost||0;
+  const profit = revenue - cost;
+  const storeShare = profit>0 ? Math.round(profit/2) : 0;
+  return {itemId:item.id, name, mode, boardName:boardName||'', ownerId:item.ownerId, date, revenue, cost, profit,
+          storeShare, ownerShare:revenue-storeShare, payoutId:item.payoutId||null};
+}
+function jcSettlements() {
+  const out = [];
+  allJCItems.forEach(item=>{
+    if(item.deleted || item.mode!=='direct' || !item.soldTxId) return;
+    const tx = allTxs.find(t=>t.id===item.soldTxId);
+    if(!tx || tx.paymentStatus!=='confirmed' || !tx.createdAt?.toDate) return;
+    out.push(jcSplit(item, item.name, 'direct', tx.createdAt.toDate(), tx.amount||0));
+  });
+  Object.values(allProducts).filter(p=>p.isJC && !p.deleted && p.status==='completed').forEach(b=>{
+    const bt = allTxs.filter(t=>t.productId===b.id);
+    if(bt.some(t=>t.paymentStatus==='pending')) return; // 有待核帳先暫緩
+    const date = getLastTxDate(b.id) || (b.completedAt?.toDate ? b.completedAt.toDate() : null);
+    if(!date) return;
+    const rev = bt.filter(t=>t.paymentStatus==='confirmed').reduce((s,t)=>s+(t.amount||0),0);
+    const items = (b.jcItemIds||[]).map(id=>allJCItems.find(i=>i.id===id)).filter(i=>i && !i.deleted && i.boardId===b.id);
+    if(!items.length) return;
+    const totalCost = items.reduce((s,i)=>s+(i.cost||0),0);
+    let allocated = 0;
+    items.forEach((it,idx)=>{
+      const r = idx===items.length-1 ? rev-allocated : Math.round(totalCost>0 ? rev*(it.cost||0)/totalCost : rev/items.length);
+      allocated += r;
+      out.push(jcSplit(it, it.name, 'game', date, r, b.name));
+    });
+  });
+  return out;
+}
+
+// ----- 完售區 -----
+function renderJCSold() {
+  const el = document.getElementById('jc-sold-list'); if(!el) return;
+  const rows = [];
+  // 直購：以登帳交易的日期為準
+  allJCItems.filter(i=>i.mode==='direct' && jcItemStatus(i)==='sold').forEach(i=>{
+    const tx = allTxs.find(t=>t.id===i.soldTxId);
+    const d = tx?.createdAt?.toDate ? tx.createdAt.toDate() : null;
+    rows.push({kind:'direct', date:d, item:i, tx});
+  });
+  // 遊戲套：以刮板完刮日期為準
+  Object.values(allProducts).filter(p=>p.isJC && !p.deleted && p.status==='completed').forEach(b=>{
+    const d = getLastTxDate(b.id) || (b.completedAt?.toDate ? b.completedAt.toDate() : null);
+    rows.push({kind:'game', date:d, board:b});
+  });
+  // 月份選單
+  const sel = document.getElementById('jc-sold-month');
+  const months = [...new Set(rows.map(r=>jcMonthKey(r.date)).filter(Boolean))].sort().reverse();
+  const sig = months.join(',');
+  if(sel.dataset.sig!==sig) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">全部月份</option>'+months.map(m=>`<option value="${m}">${m.replace('-','/')}</option>`).join('');
+    sel.dataset.sig = sig; sel.value = months.includes(cur)?cur:'';
+  }
+  const filter = sel.value;
+  const setMap = {}; jcSettlements().forEach(x=>{ setMap[x.itemId]=x; });
+  const splitLine = (x)=> x
+    ? `<div style="font-size:11px;margin-top:4px;color:var(--text2);">店內 <strong style="color:var(--store);">${jcMoney(x.storeShare)}</strong>　格主 <strong style="color:var(--owner);">${jcMoney(x.ownerShare)}</strong>${x.profit<=0?'　<span style="color:var(--danger);">（虧損由格主承擔）</span>':''}${x.payoutId?'　<span style="color:var(--text3);">已撥款</span>':''}</div>`
+    : '<div style="font-size:11px;margin-top:4px;color:var(--warning);">尚未分潤（待核帳）</div>';
+  const list = rows.filter(r=>!filter || jcMonthKey(r.date)===filter).sort((a,b)=>(b.date||0)-(a.date||0));
+  if(!list.length){ el.innerHTML='<div class="empty-state"><div class="icon">📭</div><p>尚無完售紀錄</p></div>'; return; }
+  el.innerHTML = list.map(r=>{
+    if(r.kind==='direct') {
+      const sold = r.tx?.amount||0, cost = r.item.cost||0;
+      const pend = r.tx?.paymentStatus==='pending' ? '<span class="badge badge-pending">待核帳</span>' : '';
+      return `<div class="tx-item" style="padding:10px 12px;margin-bottom:8px;">
+        <div class="flex-between"><div><div style="font-weight:600;">🧸 ${jcEsc(r.item.name)} <span class="badge badge-store">直購</span> ${pend}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">${jcDateStr(r.date)}　格主：${jcEsc(jcOwnerName(r.item.ownerId))}${r.tx?.note?'　📝'+jcEsc(r.tx.note):''}</div></div>
+          <div style="text-align:right;"><div style="font-weight:700;color:var(--store);">${jcMoney(sold)}</div>
+          <div style="font-size:11px;color:var(--text3);">成本 ${jcMoney(cost)}</div></div></div>
+        ${splitLine(setMap[r.item.id])}
+      </div>`;
+    }
+    const b = r.board;
+    const revenue = allTxs.filter(t=>t.productId===b.id && t.paymentStatus==='confirmed').reduce((s,t)=>s+(t.amount||0),0);
+    const itemsHtml = (b.jcItemIds||[]).map(id=>allJCItems.find(i=>i.id===id)).filter(Boolean)
+      .map(i=>`<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);padding:2px 0;"><span>${jcEsc(i.name)}（${jcEsc(jcOwnerName(i.ownerId))}）</span><span>成本 ${jcMoney(i.cost)}${setMap[i.id]?`　格主得 ${jcMoney(setMap[i.id].ownerShare)}／店內 ${jcMoney(setMap[i.id].storeShare)}`:''}</span></div>`).join('');
+    const bPending = allTxs.some(t=>t.productId===b.id && t.paymentStatus==='pending');
+    return `<div class="tx-item" style="padding:10px 12px;margin-bottom:8px;">
+      <div class="flex-between"><div><div style="font-weight:600;">🎴 ${jcEsc(b.name)} <span class="badge badge-owner">遊戲套</span></div>
+        <div style="font-size:12px;color:var(--text2);margin-top:2px;">${jcDateStr(r.date)} 完刮　${b.drawnCount||0}/${b.totalDraws} 抽</div></div>
+        <div style="text-align:right;"><div style="font-weight:700;color:var(--store);">${jcMoney(revenue)}</div>
+        <div style="font-size:11px;color:var(--text3);">總成本 ${jcMoney(b.jcCost)}</div></div></div>
+      <div style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">${itemsHtml}</div>${bPending?'<div style="font-size:11px;margin-top:4px;color:var(--warning);">尚未分潤（含待核帳）</div>':''}
+    </div>`;
+  }).join('');
+}
+
 // ===== 老闆專區：格主撥款紀錄 =====
 let payoutBoardDay = 1;
 let payoutBoardTab = 'pending';
@@ -4089,7 +4644,7 @@ function getPayoutPeriod(day, selYear, selMonth) {
 
 // 計算某結帳日、某格主本期尚未鎖定（未撥款）的可撥款毛額
 function calcOwnerGrossForPeriod(ownerId, periodStart, periodEnd) {
-  const owner = allOwners[ownerId]; if(!owner) return {grossAmount:0, hasPendingAny:false, prodIds:[]};
+  const owner = allOwners[ownerId]; if(!owner) return {grossAmount:0, hasPendingAny:false, prodIds:[], jcAmount:0, jcItemIds:[], jcList:[]};
   const fee = owner.feeRate/100;
   let grossAmount=0, hasPendingAny=false; const prodIds=[];
   Object.values(allProducts).forEach(p=>{
@@ -4104,7 +4659,11 @@ function calcOwnerGrossForPeriod(ownerId, periodStart, periodEnd) {
     grossAmount += hasPending?0:Math.round(confirmedAmt*(1-fee));
     prodIds.push(p.id);
   });
-  return {grossAmount, hasPendingAny, prodIds};
+  // JC 寄賣分潤：格主應得（成本＋利潤分成，虧損則全額收入），未撥款且認列日落在本期
+  const jcList = jcSettlements().filter(x=>x.ownerId===ownerId && !x.payoutId && x.date>=periodStart && x.date<periodEnd);
+  const jcAmount = jcList.reduce((s,x)=>s+x.ownerShare,0);
+  grossAmount += jcAmount;
+  return {grossAmount, hasPendingAny, prodIds, jcAmount, jcItemIds:jcList.map(x=>x.itemId), jcList};
 }
 
 function ownerRentAndStorage(owner) {
@@ -4227,11 +4786,12 @@ window.renderPayoutBoard = function() {
   const {periodStart, periodEnd, settleDateLabel, periodLabel} = getPayoutPeriod(day, selYear, selMonth);
 
   if(payoutBoardTab==='pending') {
-    const owners = Object.values(allOwners).filter(o=>!o.inactive && o.settleDay===day && (o.cells||[]).length);
+    const owners = Object.values(allOwners).filter(o=>!o.inactive && o.settleDay===day &&
+      ((o.cells||[]).length || calcOwnerGrossForPeriod(o.id, periodStart, periodEnd).jcItemIds.length>0));
     el.innerHTML = `<div style="margin-bottom:10px;"><div style="font-size:14px;font-weight:700;">${settleDateLabel}</div><div style="font-size:12px;color:var(--text2);">帳務期間：${periodLabel}</div></div>`;
     if(owners.length===0) { el.innerHTML += '<div class="empty-state"><div class="icon">💤</div><p>此結帳日暫無格主</p></div>'; return; }
     el.innerHTML += owners.map(owner=>{
-      const {grossAmount, hasPendingAny} = calcOwnerGrossForPeriod(owner.id, periodStart, periodEnd);
+      const {grossAmount, hasPendingAny, jcAmount, jcList} = calcOwnerGrossForPeriod(owner.id, periodStart, periodEnd);
       const {rentAmount, storageFeeAmount} = ownerRentAndStorage(owner);
       const carriedBalance = owner.rentBalance||0;
       const totalDeduction = rentAmount + storageFeeAmount + carriedBalance;
@@ -4240,8 +4800,9 @@ window.renderPayoutBoard = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
           <div>
             <div style="font-weight:700;font-size:15px;">${owner.name}</div>
-            <div style="font-size:12px;color:var(--text2);">格子：${(owner.cells||[]).join('、')}</div>
-            <div style="font-size:12px;color:var(--text2);margin-top:2px;">刮板可撥款 $${grossAmount.toLocaleString()}　－　租金 $${rentAmount.toLocaleString()}${storageFeeAmount?'　－　倉儲費 $'+storageFeeAmount.toLocaleString():''}${carriedBalance?'　－　上期結轉欠租 $'+carriedBalance.toLocaleString():''}</div>
+            <div style="font-size:12px;color:var(--text2);">格子：${(owner.cells||[]).join('、')||'—'}</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px;">刮板可撥款 $${(grossAmount-jcAmount).toLocaleString()}${jcAmount?'　＋　JC分潤 $'+jcAmount.toLocaleString():''}　－　租金 $${rentAmount.toLocaleString()}${storageFeeAmount?'　－　倉儲費 $'+storageFeeAmount.toLocaleString():''}${carriedBalance?'　－　上期結轉欠租 $'+carriedBalance.toLocaleString():''}</div>
+            ${jcList.length?'<div style="font-size:11px;color:var(--text3);margin-top:4px;">JC：'+jcList.map(x=>`${jcEsc(x.name)}（收$${x.revenue.toLocaleString()}／成本$${x.cost.toLocaleString()}／得$${x.ownerShare.toLocaleString()}）`).join('、')+'</div>':''}
             ${hasPendingAny?'<div style="font-size:11px;color:var(--warning);margin-top:2px;">部分刮板含待核帳，暫緩計入</div>':''}
           </div>
           <div style="text-align:right;flex-shrink:0;">
@@ -4267,7 +4828,7 @@ window.renderPayoutBoard = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
           <div>
             <div style="font-weight:700;font-size:15px;">${p.ownerName}</div>
-            <div style="font-size:12px;color:var(--text2);">刮板毛額 $${(p.grossAmount||0).toLocaleString()}　－　租金 $${(p.rentAmount||0).toLocaleString()}${p.storageFeeAmount?'　－　倉儲費 $'+p.storageFeeAmount.toLocaleString():''}${p.carriedBalance?'　－　結轉欠租 $'+p.carriedBalance.toLocaleString():''}</div>
+            <div style="font-size:12px;color:var(--text2);">刮板毛額 $${((p.grossAmount||0)-(p.jcAmount||0)).toLocaleString()}${p.jcAmount?'　＋　JC分潤 $'+p.jcAmount.toLocaleString():''}　－　租金 $${(p.rentAmount||0).toLocaleString()}${p.storageFeeAmount?'　－　倉儲費 $'+p.storageFeeAmount.toLocaleString():''}${p.carriedBalance?'　－　結轉欠租 $'+p.carriedBalance.toLocaleString():''}</div>
             <div style="font-size:11px;color:var(--text3);margin-top:2px;">${dt}・${p.createdByEmail||''}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
@@ -4286,7 +4847,7 @@ window.renderPayoutBoard = function() {
 window.markOwnerPaid = async function(ownerId, day, selYear, selMonth) {
   const owner = allOwners[ownerId]; if(!owner) return;
   const {periodStart, periodEnd, settleDateLabel} = getPayoutPeriod(day, selYear, selMonth);
-  const {grossAmount, prodIds} = calcOwnerGrossForPeriod(ownerId, periodStart, periodEnd);
+  const {grossAmount, prodIds, jcAmount, jcItemIds} = calcOwnerGrossForPeriod(ownerId, periodStart, periodEnd);
   const {rentAmount, storageFeeAmount} = ownerRentAndStorage(owner);
   const carriedBalance = owner.rentBalance||0;
   const netAmount = grossAmount - rentAmount - storageFeeAmount - carriedBalance;
@@ -4296,12 +4857,13 @@ window.markOwnerPaid = async function(ownerId, day, selYear, selMonth) {
   const payoutRef = await addDoc(collection(db,'payouts'), {
     ownerId, ownerName: owner.name,
     settleYear:selYear, settleMonth:selMonth, settleDay:day,
-    grossAmount, rentAmount, storageFeeAmount, carriedBalance, netAmount,
+    grossAmount, jcAmount:jcAmount||0, jcItemIds:jcItemIds||[], rentAmount, storageFeeAmount, carriedBalance, netAmount,
     productIds: prodIds,
     createdAt: serverTimestamp(), createdBy: currentUser.uid, createdByEmail: currentUser.email
   });
   // 鎖定相關刮板批次，避免報表/待撥款重複計算
   await Promise.all(prodIds.map(pid=>updateDoc(doc(db,'products',pid),{payoutId:payoutRef.id})));
+  await Promise.all((jcItemIds||[]).map(iid=>updateDoc(doc(db,'jcItems',iid),{payoutId:payoutRef.id})));
   // 租金＋倉儲費＋結轉欠租，自動記為今日收入；本期已還清，欠租與連續次數歸零
   const deduction = rentAmount+storageFeeAmount+carriedBalance;
   if(deduction>0) {
@@ -4320,7 +4882,7 @@ window.markOwnerPaid = async function(ownerId, day, selYear, selMonth) {
     const todayStr = new Date().toISOString().split('T')[0];
     await addDoc(collection(db,'expenses'),{
       amount: netAmount, category:'ownerFee', item:`${owner.name} ${settleDateLabel} 撥款`,
-      note:`格主撥款：刮板毛額$${grossAmount.toLocaleString()} － 租金$${rentAmount.toLocaleString()}${storageFeeAmount?'－倉儲費$'+storageFeeAmount.toLocaleString():''}${carriedBalance?'－結轉欠租$'+carriedBalance.toLocaleString():''}`,
+      note:`格主撥款：刮板毛額$${(grossAmount-(jcAmount||0)).toLocaleString()}${jcAmount?'＋JC分潤$'+jcAmount.toLocaleString():''} － 租金$${rentAmount.toLocaleString()}${storageFeeAmount?'－倉儲費$'+storageFeeAmount.toLocaleString():''}${carriedBalance?'－結轉欠租$'+carriedBalance.toLocaleString():''}`,
       expenseDate: todayStr,
       createdAt: serverTimestamp(), createdBy: currentUser.uid, createdByEmail: currentUser.email,
       isPayoutExpense:true, payoutId: payoutRef.id
@@ -4348,6 +4910,7 @@ window.undoOwnerPayout = async function(payoutId) {
 
   // 解鎖相關刮板，回到待撥款清單
   await Promise.all((payout.productIds||[]).map(pid=>updateDoc(doc(db,'products',pid),{payoutId:null})));
+  await Promise.all((payout.jcItemIds||[]).map(iid=>updateDoc(doc(db,'jcItems',iid),{payoutId:null})));
   // 刪除自動產生的租金收入交易
   const deductionTxs = allTxs.filter(tx=>tx.isPayoutDeduction && tx.payoutId===payoutId);
   await Promise.all(deductionTxs.map(tx=>deleteDoc(doc(db,'transactions',tx.id))));
@@ -4432,8 +4995,19 @@ window.renderSettlementBoard = function() {
     const owner=resolveProductOwner(p);
     return owner&&owner.settleDay===day;
   });
+  const jcOv = jcSettlements().filter(x=>!x.payoutId && x.date>=periodStart && x.date<periodEnd && allOwners[x.ownerId]?.settleDay===day);
+  const jcOvByOwner = {};
+  jcOv.forEach(x=>{ (jcOvByOwner[x.ownerId]=jcOvByOwner[x.ownerId]||[]).push(x); });
+  const jcOvHtml = Object.keys(jcOvByOwner).map(oid=>{
+    const list = jcOvByOwner[oid];
+    return `<div style="background:var(--surface2);border-radius:var(--radius);padding:14px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-weight:700;font-size:15px;">${jcEsc(jcOwnerName(oid))} <span class="badge badge-owner">JC分潤</span></div>
+      <div style="font-size:18px;font-weight:700;color:var(--owner);">$${list.reduce((s,x)=>s+x.ownerShare,0).toLocaleString()}</div></div>
+      ${list.map(x=>`<div style="font-size:11px;color:var(--text2);padding:3px 0;">${jcEsc(x.name)}　收$${x.revenue.toLocaleString()}／成本$${x.cost.toLocaleString()}／得$${x.ownerShare.toLocaleString()}</div>`).join('')}
+    </div>`;
+  }).join('');
   if(!targetProds.length){
-    el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><div style="font-size:14px;font-weight:700;">${settleDateLabel}</div><div style="font-size:12px;color:var(--text2);">帳務期間：${periodLabel}</div></div></div><div class="empty-state"><div class="icon">✅</div><p>此結帳日暫無待撥款項目</p></div>`;
+    el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><div style="font-size:14px;font-weight:700;">${settleDateLabel}</div><div style="font-size:12px;color:var(--text2);">帳務期間：${periodLabel}</div></div></div>`+(jcOvHtml||`<div class="empty-state"><div class="icon">✅</div><p>此結帳日暫無待撥款項目</p></div>`);
     return;
   }
   const ownerMap={};
@@ -4489,7 +5063,7 @@ window.renderSettlementBoard = function() {
         <div style="text-align:right;"><div style="font-size:18px;font-weight:700;color:${hasPendingAny&&totalGet===0?'var(--warning)':'var(--owner)'};">$${totalGet.toLocaleString()}</div>
         ${hasPendingAny?'<div style="font-size:11px;color:var(--warning);">部分暫緩</div>':''}</div>
       </div>${rows}</div>`;
-  }).join('');
+  }).join('')+jcOvHtml;
   setTimeout(()=>{
     const btn=document.getElementById('settle-dl-btn');
     if(btn) btn.addEventListener('click',()=>window.downloadSettlementReport(day,selYear,selMonth));
