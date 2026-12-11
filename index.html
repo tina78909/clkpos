@@ -588,13 +588,14 @@ select option{background:var(--surface2);}
             <div class="field-group"><label class="field-label">格主（寄賣方）</label><select id="jc-item-owner"></select></div>
           </div>
           <div class="field-group">
-            <label class="field-label">銷售方式（擇一）</label>
-            <div class="toggle-group">
-              <button type="button" class="toggle-btn active" id="jc-mode-direct" onclick="setJCItemMode('direct')">直購</button>
-              <button type="button" class="toggle-btn" id="jc-mode-game" onclick="setJCItemMode('game')">遊戲套</button>
+            <label class="field-label">庫存數量（同款可分開設定幾隻直購、幾隻遊戲套）</label>
+            <div class="form-row">
+              <div class="field-group"><label class="field-label" style="font-weight:400;">直購 幾隻</label><input type="number" id="jc-item-direct-qty" min="0" value="1" oninput="updateJCItemFormHint()"></div>
+              <div class="field-group"><label class="field-label" style="font-weight:400;">遊戲套 幾隻</label><input type="number" id="jc-item-game-qty" min="0" value="0" oninput="updateJCItemFormHint()"></div>
             </div>
           </div>
-          <div class="field-group" id="jc-item-price-wrap"><label class="field-label">直購金額</label><input type="number" id="jc-item-price" min="0" placeholder="0"></div>
+          <div class="field-group" id="jc-item-price-wrap"><label class="field-label">直購標價（每隻；登帳時可手動改價）</label><input type="number" id="jc-item-price" min="0" placeholder="0"></div>
+          <div id="jc-item-edit-hint" style="font-size:12px;color:var(--text2);margin-bottom:10px;"></div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-primary" style="flex:1;" onclick="saveJCItem()" id="jc-item-save-btn">新增商品</button>
             <button class="btn btn-secondary hidden" id="jc-item-cancel-btn" onclick="resetJCItemForm()">取消修改</button>
@@ -3455,8 +3456,8 @@ function populateReportMonths() {
   if(!yearSel||!monthSel) return;
   const now = new Date();
   yearSel.innerHTML='';
-  for(let y=now.getFullYear(); y>=now.getFullYear()-4; y--){
-    yearSel.innerHTML+=`<option value="${y}">${y}年</option>`;
+  for(let y=Math.max(2030,now.getFullYear()+1); y>=now.getFullYear()-4; y--){
+    yearSel.innerHTML+=`<option value="${y}" ${y===now.getFullYear()?'selected':''}>${y}年</option>`;
   }
   monthSel.innerHTML='';
   for(let m=1;m<=12;m++){
@@ -4206,11 +4207,8 @@ function renderPrintRecords() {
 // 商品狀態一律由實際資料推算（不另存狀態），所以刪除直購交易、廢套刮板時，商品會自動回到可用
 let allJCItems = [];
 let jcTab = 'item';
-let jcItemMode = 'direct';
 let jcPostMode = 'direct';
-let jcEditingItemId = null;
 let jcPostingItemId = null;
-const jcBoardSelected = new Set();
 
 function jcEsc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function isJCTx(tx){ return !!(tx && (tx.isJC || (tx.productId && allProducts[tx.productId]?.isJC))); }
@@ -4252,12 +4250,61 @@ window.switchJCTab = function(tab) {
 };
 window.renderJC = function() {
   populateJCOwnerSelect();
-  if(jcTab==='item') renderJCItemList();
+  if(jcTab==='item') { renderJCItemList(); updateJCItemFormHint(); }
   else if(jcTab==='board') renderJCBoardForm();
   else if(jcTab==='post') renderJCPost();
   else renderJCSold();
 };
 
+
+// ----- 新增商品（同款多隻庫存）-----
+// 每一隻都是獨立的一筆 jcItems（各自的狀態、各自分潤）；畫面上把「名稱＋格主＋成本」相同的合併成一張卡片。
+let jcEditingGroup = null; // 正在修改庫存的同款 key
+function jcGroupKey(i){ return [i.name,i.ownerId,i.cost].join('||'); }
+function jcSortUnits(a,b){ return (a.createdAt?.seconds||0)-(b.createdAt?.seconds||0) || String(a.id).localeCompare(String(b.id)); }
+function jcGroups() {
+  const map = new Map();
+  allJCItems.forEach(i=>{
+    const st = jcItemStatus(i); if(st!=='available' && st!=='inBoard') return;
+    const key = jcGroupKey(i);
+    if(!map.has(key)) map.set(key,{key,name:i.name,ownerId:i.ownerId,cost:i.cost,availDirect:[],availGame:[],inBoard:[],last:0});
+    const g = map.get(key);
+    g.last = Math.max(g.last, i.createdAt?.seconds||0);
+    if(st==='inBoard') g.inBoard.push(i); else if(i.mode==='direct') g.availDirect.push(i); else g.availGame.push(i);
+  });
+  const arr = [...map.values()];
+  arr.forEach(g=>{ g.availDirect.sort(jcSortUnits); g.availGame.sort(jcSortUnits); });
+  return arr.sort((a,b)=>b.last-a.last);
+}
+function jcFindGroup(enc){ const key=decodeURIComponent(enc); return jcGroups().find(g=>g.key===key); }
+
+window.updateJCItemFormHint = function() {
+  const el = document.getElementById('jc-item-edit-hint'); if(!el) return;
+  const d = parseInt(document.getElementById('jc-item-direct-qty').value)||0;
+  const g = parseInt(document.getElementById('jc-item-game-qty').value)||0;
+  document.getElementById('jc-item-price-wrap').classList.toggle('hidden', d<=0);
+  let t = `共 ${d+g} 隻（直購 ${d}、遊戲套 ${g}）`;
+  if(jcEditingGroup) {
+    const grp = jcGroups().find(x=>x.key===jcEditingGroup);
+    if(grp) {
+      t += `。目前未組入的庫存 ${grp.availDirect.length+grp.availGame.length} 隻`;
+      if(grp.inBoard.length) t += `，另有 ${grp.inBoard.length} 隻已組入刮板（不受影響）`;
+      t += '；數量改少會刪除多出的隻數，改多會新增。';
+    }
+  }
+  el.textContent = t;
+};
+window.resetJCItemForm = function() {
+  jcEditingGroup = null;
+  ['jc-item-name','jc-item-cost','jc-item-price'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('jc-item-owner').value='';
+  document.getElementById('jc-item-direct-qty').value='1';
+  document.getElementById('jc-item-game-qty').value='0';
+  document.getElementById('jc-item-form-title').textContent='➕ 新增 JC 商品';
+  document.getElementById('jc-item-save-btn').textContent='新增商品';
+  document.getElementById('jc-item-cancel-btn').classList.add('hidden');
+  updateJCItemFormHint();
+};
 function populateJCOwnerSelect() {
   const sel = document.getElementById('jc-item-owner'); if(!sel) return;
   const owners = Object.values(allOwners).filter(o=>!o.inactive && o.isJC).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
@@ -4266,110 +4313,145 @@ function populateJCOwnerSelect() {
     : '<option value="">尚無 JC 格主，請先到「格主」新增並勾選 JC 寄賣格主</option>';
   if(sel.dataset.sig!==html) { const cur=sel.value; sel.innerHTML=html; sel.dataset.sig=html; if(cur) sel.value=cur; }
 }
-
-// ----- 新增商品 -----
-window.setJCItemMode = function(mode) {
-  jcItemMode = mode;
-  document.getElementById('jc-mode-direct').classList.toggle('active', mode==='direct');
-  document.getElementById('jc-mode-game').classList.toggle('active', mode==='game');
-  document.getElementById('jc-item-price-wrap').classList.toggle('hidden', mode!=='direct');
-};
-window.resetJCItemForm = function() {
-  jcEditingItemId = null;
-  ['jc-item-name','jc-item-cost','jc-item-price'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('jc-item-owner').value='';
-  document.getElementById('jc-item-form-title').textContent='➕ 新增 JC 商品';
-  document.getElementById('jc-item-save-btn').textContent='新增商品';
-  document.getElementById('jc-item-cancel-btn').classList.add('hidden');
-  setJCItemMode('direct');
-};
 window.saveJCItem = async function() {
   const name = document.getElementById('jc-item-name').value.trim();
   const cost = parseFloat(document.getElementById('jc-item-cost').value);
   const ownerId = document.getElementById('jc-item-owner').value;
+  const d = parseInt(document.getElementById('jc-item-direct-qty').value)||0;
+  const gq = parseInt(document.getElementById('jc-item-game-qty').value)||0;
   const price = parseFloat(document.getElementById('jc-item-price').value);
   if(!name){ showToast('請填寫商品名稱'); return; }
   if(isNaN(cost)||cost<0){ showToast('請填寫成本金額'); return; }
   if(!ownerId){ showToast('請選擇格主'); return; }
-  if(jcItemMode==='direct' && (isNaN(price)||price<0)){ showToast('直購商品請填寫直購金額'); return; }
-  const data = {name, cost, ownerId, mode:jcItemMode, directPrice: jcItemMode==='direct'?price:null};
-  if(jcEditingItemId) {
-    const item = allJCItems.find(i=>i.id===jcEditingItemId);
-    if(!item || jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法修改'); return; }
-    await updateDoc(doc(db,'jcItems',jcEditingItemId), data);
-    showToast('✅ 商品已更新');
-  } else {
-    await addDoc(collection(db,'jcItems'), {...data, deleted:false, createdAt:serverTimestamp(), createdByEmail:currentUser.email});
-    showToast('✅ 商品已新增');
+  if(d<0||gq<0){ showToast('數量不可為負數'); return; }
+  if(d>0 && (isNaN(price)||price<0)){ showToast('直購商品請填寫直購標價'); return; }
+  if(!jcEditingGroup && d+gq<1){ showToast('請至少填寫 1 隻（直購或遊戲套）'); return; }
+  const common = {name, cost, ownerId};
+  const mkDirect = {...common, mode:'direct', directPrice:price};
+  const mkGame = {...common, mode:'game', directPrice:null};
+  const create = (data)=>addDoc(collection(db,'jcItems'), {...data, deleted:false, createdAt:serverTimestamp(), createdByEmail:currentUser.email});
+  if(!jcEditingGroup) {
+    const ops = [];
+    for(let i=0;i<d;i++) ops.push(create(mkDirect));
+    for(let i=0;i<gq;i++) ops.push(create(mkGame));
+    await Promise.all(ops);
+    showToast(`✅ 已新增 ${d+gq} 隻商品`);
+    resetJCItemForm();
+    return;
   }
+  // 修改庫存：只動「尚未組入刮板、尚未售出」的隻數；原本直購的優先維持直購、原本遊戲套的優先維持遊戲套，
+  // 多出來的轉成另一種方式，還不夠就新增，仍有剩就刪除
+  const grp = jcGroups().find(x=>x.key===jcEditingGroup);
+  if(!grp){ showToast('找不到此商品'); resetJCItemForm(); return; }
+  const dKeep = grp.availDirect.slice(0,d), gKeep = grp.availGame.slice(0,gq);
+  const pool = [...grp.availDirect.slice(d), ...grp.availGame.slice(gq)];
+  const needD = d-dKeep.length, needG = gq-gKeep.length;
+  const surplus = Math.max(0, pool.length-needD-needG);
+  if(surplus>0 && !confirm(`數量減少，將刪除 ${surplus} 隻尚未售出的庫存，確定嗎？`)) return;
+  const ref = u=>doc(db,'jcItems',u.id);
+  const ops = [];
+  dKeep.forEach(u=>ops.push(updateDoc(ref(u), mkDirect)));
+  gKeep.forEach(u=>ops.push(updateDoc(ref(u), mkGame)));
+  for(let i=0;i<needD;i++){ const u=pool.shift(); ops.push(u ? updateDoc(ref(u), mkDirect) : create(mkDirect)); }
+  for(let i=0;i<needG;i++){ const u=pool.shift(); ops.push(u ? updateDoc(ref(u), mkGame) : create(mkGame)); }
+  pool.forEach(u=>ops.push(updateDoc(ref(u), {deleted:true, deletedAt:serverTimestamp()})));
+  await Promise.all(ops);
+  showToast('✅ 庫存已更新');
   resetJCItemForm();
 };
-window.editJCItem = function(id) {
-  const item = allJCItems.find(i=>i.id===id); if(!item) return;
-  if(jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法修改'); return; }
-  jcEditingItemId = id;
-  document.getElementById('jc-item-name').value = item.name||'';
-  document.getElementById('jc-item-cost').value = item.cost??'';
-  document.getElementById('jc-item-owner').value = item.ownerId||'';
-  document.getElementById('jc-item-price').value = item.directPrice??'';
-  document.getElementById('jc-item-form-title').textContent='✏️ 修改 JC 商品';
+window.editJCGroup = function(enc) {
+  const g = jcFindGroup(enc); if(!g) return;
+  jcEditingGroup = g.key;
+  document.getElementById('jc-item-name').value = g.name||'';
+  document.getElementById('jc-item-cost').value = g.cost??'';
+  document.getElementById('jc-item-owner').value = g.ownerId||'';
+  document.getElementById('jc-item-direct-qty').value = g.availDirect.length;
+  document.getElementById('jc-item-game-qty').value = g.availGame.length;
+  document.getElementById('jc-item-price').value = g.availDirect[0]?.directPrice ?? '';
+  document.getElementById('jc-item-form-title').textContent='✏️ 修改庫存';
   document.getElementById('jc-item-save-btn').textContent='儲存修改';
   document.getElementById('jc-item-cancel-btn').classList.remove('hidden');
-  setJCItemMode(item.mode==='game'?'game':'direct');
+  updateJCItemFormHint();
   window.scrollTo({top:0, behavior:'smooth'});
 };
-window.deleteJCItem = async function(id) {
-  const item = allJCItems.find(i=>i.id===id); if(!item) return;
-  if(jcItemStatus(item)!=='available'){ showToast('此商品已組入刮板或已售出，無法刪除'); return; }
-  if(!confirm(`確定要刪除商品「${item.name}」？`)) return;
-  await updateDoc(doc(db,'jcItems',id), {deleted:true, deletedAt:serverTimestamp()});
-  jcBoardSelected.delete(id);
-  if(jcEditingItemId===id) resetJCItemForm();
-  showToast('🗑️ 商品已刪除');
+window.deleteJCGroup = async function(enc) {
+  const g = jcFindGroup(enc); if(!g) return;
+  const units = [...g.availDirect, ...g.availGame];
+  if(!units.length){ showToast('沒有可刪除的庫存（已組入刮板的請先處理刮板）'); return; }
+  if(!confirm(`確定要刪除「${g.name}」尚未售出的 ${units.length} 隻庫存？`)) return;
+  await Promise.all(units.map(u=>updateDoc(doc(db,'jcItems',u.id),{deleted:true, deletedAt:serverTimestamp()})));
+  if(jcEditingGroup===g.key) resetJCItemForm();
+  showToast('🗑️ 已刪除');
 };
 function renderJCItemList() {
   const el = document.getElementById('jc-item-list'); if(!el) return;
-  const items = allJCItems.map(i=>({i, st:jcItemStatus(i)})).filter(x=>x.st==='available'||x.st==='inBoard')
-    .sort((a,b)=>(b.i.createdAt?.seconds||0)-(a.i.createdAt?.seconds||0));
-  if(!items.length){ el.innerHTML='<div class="empty-state"><div class="icon">🧸</div><p>尚無商品，請先新增</p></div>'; return; }
-  el.innerHTML = items.map(({i,st})=>{
-    const modeBadge = i.mode==='direct' ? `<span class="badge badge-store">直購 ${jcMoney(i.directPrice)}</span>` : '<span class="badge badge-owner">遊戲套</span>';
-    const stBadge = st==='inBoard' ? `<span class="badge badge-pending">已組入「${jcEsc(allProducts[i.boardId]?.name||'刮板')}」</span>` : '';
+  const groups = jcGroups();
+  if(!groups.length){ el.innerHTML='<div class="empty-state"><div class="icon">🧸</div><p>尚無商品，請先新增</p></div>'; return; }
+  el.innerHTML = groups.map(g=>{
+    const enc = encodeURIComponent(g.key);
+    const chips = [];
+    if(g.availDirect.length) chips.push(`<span class="badge badge-store">直購 ×${g.availDirect.length}（${jcMoney(g.availDirect[0].directPrice)}）</span>`);
+    if(g.availGame.length) chips.push(`<span class="badge badge-owner">遊戲套 ×${g.availGame.length}</span>`);
+    if(g.inBoard.length) {
+      const names = [...new Set(g.inBoard.map(i=>allProducts[i.boardId]?.name||'刮板'))].map(jcEsc).join('、');
+      chips.push(`<span class="badge badge-pending">已組入「${names}」×${g.inBoard.length}</span>`);
+    }
+    const canEdit = g.availDirect.length+g.availGame.length>0;
     return `<div class="tx-item" style="padding:10px 12px;margin-bottom:6px;">
       <div class="flex-between">
-        <div><div style="font-weight:600;">${jcEsc(i.name)}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(i.ownerId))}　成本 ${jcMoney(i.cost)}</div></div>
+        <div><div style="font-weight:600;">${jcEsc(g.name)}</div>
+          <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(g.ownerId))}　成本 ${jcMoney(g.cost)}／隻</div></div>
         <div style="display:flex;gap:6px;align-items:center;">
-          ${st==='available'?`<button class="btn btn-ghost btn-xs" onclick="editJCItem('${i.id}')">✏️</button><button class="btn btn-ghost btn-xs" onclick="deleteJCItem('${i.id}')">🗑️</button>`:''}
+          <button class="btn btn-ghost btn-xs" onclick="editJCGroup('${enc}')" ${canEdit?'':'disabled'}>✏️</button>
+          <button class="btn btn-ghost btn-xs" onclick="deleteJCGroup('${enc}')" ${canEdit?'':'disabled'}>🗑️</button>
         </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${modeBadge}${stBadge}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${chips.join('')}</div>
     </div>`;
   }).join('');
 }
 
-// ----- 新增刮板 -----
-function jcAvailableGameItems() {
-  return allJCItems.filter(i=>i.mode==='game' && jcItemStatus(i)==='available')
-    .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-}
+// ----- 新增刮板（同款可選幾隻）-----
+let jcBoardSel = {}; // groupKey -> 選幾隻
 function renderJCBoardForm() {
   const el = document.getElementById('jc-board-items'); if(!el) return;
-  const avail = jcAvailableGameItems();
-  const availIds = new Set(avail.map(i=>i.id));
-  [...jcBoardSelected].forEach(id=>{ if(!availIds.has(id)) jcBoardSelected.delete(id); }); // 已被用掉／刪除的不保留勾選
-  if(!avail.length) {
+  const groups = jcGroups().filter(g=>g.availGame.length>0);
+  const keys = new Set(groups.map(g=>g.key));
+  Object.keys(jcBoardSel).forEach(k=>{ if(!keys.has(k)) delete jcBoardSel[k]; });
+  groups.forEach(g=>{ if(jcBoardSel[g.key]>g.availGame.length) jcBoardSel[g.key]=g.availGame.length; });
+  if(!groups.length) {
     el.innerHTML = '<div class="empty-state" style="padding:12px;"><p>目前沒有可用的遊戲套商品，請先到「新增商品」建立</p></div>';
   } else {
-    el.innerHTML = avail.map(i=>`
-      <label class="tx-item" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;cursor:pointer;">
-        <input type="checkbox" ${jcBoardSelected.has(i.id)?'checked':''} onchange="toggleJCBoardItem('${i.id}',this.checked)" style="width:auto;">
-        <span style="flex:1;"><span style="font-weight:600;">${jcEsc(i.name)}</span>
-          <span style="display:block;font-size:12px;color:var(--text2);">格主：${jcEsc(jcOwnerName(i.ownerId))}</span></span>
-        <span style="font-weight:700;">${jcMoney(i.cost)}</span>
-      </label>`).join('');
+    el.innerHTML = groups.map(g=>{
+      const enc = encodeURIComponent(g.key), n = jcBoardSel[g.key]||0;
+      return `<div class="tx-item" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;${n?'border-color:var(--accent);':''}">
+        <span style="flex:1;"><span style="font-weight:600;">${jcEsc(g.name)}</span>
+          <span style="display:block;font-size:12px;color:var(--text2);">格主：${jcEsc(jcOwnerName(g.ownerId))}　庫存 ${g.availGame.length} 隻　成本 ${jcMoney(g.cost)}／隻</span></span>
+        <span style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-xs" onclick="changeJCBoardQty('${enc}',-1)">－</button>
+          <strong style="min-width:18px;text-align:center;">${n}</strong>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="changeJCBoardQty('${enc}',1)">＋</button>
+        </span>
+      </div>`;
+    }).join('');
   }
   updateJCBoardSummary();
+}
+window.changeJCBoardQty = function(enc, delta) {
+  const g = jcFindGroup(enc); if(!g) return;
+  const n = Math.min(g.availGame.length, Math.max(0,(jcBoardSel[g.key]||0)+delta));
+  if(n>0) jcBoardSel[g.key]=n; else delete jcBoardSel[g.key];
+  renderJCBoardForm();
+};
+function updateJCBoardSummary() {
+  const el = document.getElementById('jc-board-summary'); if(!el) return;
+  let count=0, cost=0;
+  jcGroups().forEach(g=>{ const n=jcBoardSel[g.key]||0; count+=n; cost+=n*(g.cost||0); });
+  const draws = parseInt(document.getElementById('jc-board-draws')?.value)||0;
+  const price = parseFloat(document.getElementById('jc-board-price')?.value)||0;
+  const full = draws*price;
+  el.innerHTML = `已選 <strong>${count}</strong> 隻商品，本套總成本 <strong>${jcMoney(cost)}</strong>`
+    + (full>0 ? `<br>滿刮預估收入 <strong>${jcMoney(full)}</strong>，預估毛利 <strong style="color:${full-cost>=0?'var(--store)':'var(--danger)'};">${full-cost<0?'-':''}${jcMoney(Math.abs(full-cost))}</strong>` : '');
 }
 window.addJCTier = function() {
   const row = document.createElement('div');
@@ -4377,19 +4459,6 @@ window.addJCTier = function() {
   row.innerHTML = '<span class="tier-label">抽</span><input type="number" class="tier-qty" min="2" placeholder="3"><span class="tier-label">元</span><input type="number" class="tier-price" min="1" placeholder="1000"><button type="button" class="btn btn-danger btn-xs" onclick="this.closest(\'.tier-row\').remove()">✕</button>';
   document.getElementById('jc-board-tiers').appendChild(row);
 };
-window.toggleJCBoardItem = function(id, checked) {
-  if(checked) jcBoardSelected.add(id); else jcBoardSelected.delete(id);
-  updateJCBoardSummary();
-};
-function updateJCBoardSummary() {
-  const el = document.getElementById('jc-board-summary'); if(!el) return;
-  const cost = [...jcBoardSelected].reduce((s,id)=>s+(allJCItems.find(i=>i.id===id)?.cost||0),0);
-  const draws = parseInt(document.getElementById('jc-board-draws')?.value)||0;
-  const price = parseFloat(document.getElementById('jc-board-price')?.value)||0;
-  const full = draws*price;
-  el.innerHTML = `已選 <strong>${jcBoardSelected.size}</strong> 件商品，本套總成本 <strong>${jcMoney(cost)}</strong>`
-    + (full>0 ? `<br>滿刮預估收入 <strong>${jcMoney(full)}</strong>，預估毛利 <strong style="color:${full-cost>=0?'var(--store)':'var(--danger)'};">${full-cost<0?'-':''}${jcMoney(Math.abs(full-cost))}</strong>` : '');
-}
 window.createJCBoard = async function() {
   const name = document.getElementById('jc-board-name').value.trim();
   const barcodeIn = document.getElementById('jc-board-barcode').value.trim();
@@ -4404,9 +4473,9 @@ window.createJCBoard = async function() {
     if(qty>=2 && price>0) tiers.push({qty, price});
   });
   tiers.sort((a,b)=>b.qty-a.qty);
-  const availIds = new Set(jcAvailableGameItems().map(i=>i.id));
-  const ids = [...jcBoardSelected].filter(id=>availIds.has(id));
-  if(!ids.length){ showToast('請至少選擇一件商品'); return; }
+  const ids = [];
+  jcGroups().forEach(g=>{ const n=jcBoardSel[g.key]||0; g.availGame.slice(0,n).forEach(u=>ids.push(u.id)); });
+  if(!ids.length){ showToast('請至少選擇一隻商品'); return; }
   if(barcodeIn && Object.values(allProducts).some(p=>!p.deleted && p.barcode===barcodeIn)){ showToast('⚠️ 此條碼已被其他商品使用'); return; }
   const jcCost = ids.reduce((s,id)=>s+(allJCItems.find(i=>i.id===id)?.cost||0),0);
   const ref = await addDoc(collection(db,'products'), {
@@ -4418,7 +4487,7 @@ window.createJCBoard = async function() {
     createdAt:serverTimestamp()
   });
   await Promise.all(ids.map(id=>updateDoc(doc(db,'jcItems',id),{boardId:ref.id})));
-  jcBoardSelected.clear();
+  jcBoardSel = {};
   document.getElementById('jc-board-tiers').innerHTML='';
   ['jc-board-name','jc-board-barcode','jc-board-draws','jc-board-price'].forEach(id=>document.getElementById(id).value='');
   showToast(`✅ 刮板已建立，總成本 ${jcMoney(jcCost)}`);
@@ -4435,18 +4504,19 @@ window.setJCPostMode = function(mode) {
 function renderJCPost() {
   const el = document.getElementById('jc-post-list'); if(!el) return;
   if(jcPostMode==='direct') {
-    const items = allJCItems.filter(i=>i.mode==='direct' && jcItemStatus(i)==='available')
-      .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-    if(!items.length){ el.innerHTML='<div class="card"><div class="empty-state"><div class="icon">🧸</div><p>目前沒有可直購的商品</p></div></div>'; return; }
-    el.innerHTML = items.map(i=>`
-      <div class="card" style="padding:14px;margin-bottom:10px;">
+    const groups = jcGroups().filter(g=>g.availDirect.length>0);
+    if(!groups.length){ el.innerHTML='<div class="card"><div class="empty-state"><div class="icon">🧸</div><p>目前沒有可直購的商品</p></div></div>'; return; }
+    el.innerHTML = groups.map(g=>{
+      const u = g.availDirect[0];
+      return `<div class="card" style="padding:14px;margin-bottom:10px;">
         <div class="flex-between">
-          <div><div style="font-weight:700;">${jcEsc(i.name)}</div>
-            <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(i.ownerId))}　成本 ${jcMoney(i.cost)}</div></div>
-          <div style="text-align:right;"><div style="font-size:18px;font-weight:700;color:var(--store);">${jcMoney(i.directPrice)}</div>
-            <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="openJCPostModal('${i.id}')">登帳</button></div>
+          <div><div style="font-weight:700;">${jcEsc(g.name)} <span class="badge badge-store">庫存 ×${g.availDirect.length}</span></div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px;">格主：${jcEsc(jcOwnerName(g.ownerId))}　成本 ${jcMoney(g.cost)}／隻</div></div>
+          <div style="text-align:right;"><div style="font-size:18px;font-weight:700;color:var(--store);">${jcMoney(u.directPrice)}</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="openJCPostModal('${u.id}')">登帳 1 隻</button></div>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   } else {
     const boards = Object.values(allProducts).filter(p=>p.isJC && !p.deleted && p.status==='active')
       .sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
@@ -4650,7 +4720,7 @@ function populatePayoutMonthSelectors() {
   const yearSel = document.getElementById('payout-year');
   const monthSel = document.getElementById('payout-month');
   if(yearSel && !yearSel.options.length) {
-    for(let y=now.getFullYear();y>=now.getFullYear()-3;y--)
+    for(let y=Math.max(2030,now.getFullYear()+1);y>=now.getFullYear()-3;y--)
       yearSel.innerHTML+=`<option value="${y}" ${y===now.getFullYear()?'selected':''}>${y}年</option>`;
   }
   if(monthSel && !monthSel.options.length) {
@@ -4999,8 +5069,8 @@ window.renderSettlementBoard = function() {
   const yearSel = document.getElementById('settle-year');
   const monthSel = document.getElementById('settle-month');
   if(yearSel && !yearSel.options.length) {
-    for(let y=now.getFullYear();y>=now.getFullYear()-3;y--)
-      yearSel.innerHTML+=`<option value="${y}">${y}年</option>`;
+    for(let y=Math.max(2030,now.getFullYear()+1);y>=now.getFullYear()-3;y--)
+      yearSel.innerHTML+=`<option value="${y}" ${y===now.getFullYear()?'selected':''}>${y}年</option>`;
   }
   if(monthSel && !monthSel.options.length) {
     for(let m=1;m<=12;m++)
