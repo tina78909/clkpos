@@ -4230,9 +4230,9 @@ function jcItemStatus(item) {
     return (item.soldTxId && allTxs.some(t=>t.id===item.soldTxId)) ? 'sold' : 'available';
   }
   const board = item.boardId ? allProducts[item.boardId] : null;
-  if(!board) return 'available';
+  if(!board || board.deleted) return 'available'; // 刮板整版刪除後商品釋放
   if(board.status==='completed') return 'sold';
-  if(board.deleted || board.status==='scrapped') return 'available'; // 廢套／隱藏後商品釋放，可重新組套
+  if(board.status==='scrapped') return 'available'; // 廢套後商品釋放，可重新組套
   return 'inBoard';
 }
 function jcOwnerName(id){ return allOwners[id]?.name || '未指定格主'; }
@@ -4631,6 +4631,46 @@ function jcSettlements() {
   return out;
 }
 
+// ----- 完售區：恢復／刪除 -----
+function jcBoardLocked(b) {
+  return (b.jcItemIds||[]).some(id=>{ const i=allJCItems.find(x=>x.id===id); return i && i.boardId===b.id && i.payoutId; });
+}
+window.jcRestoreBoard = async function(boardId) {
+  const b = allProducts[boardId]; if(!b) return;
+  if(jcBoardLocked(b)){ showToast('⚠️ 此刮板的分潤已撥款，請先到格主撥款取消已撥款'); return; }
+  if(!confirm(`確定要恢復「${b.name}」？\n刮板會回到進行中，商品回到「已組入刮板」，可繼續登帳。`)) return;
+  await updateDoc(doc(db,'products',boardId),{status:'active', completedAt:null, finalAmount:null, discountReason:null});
+  const txs = allTxs.filter(tx=>tx.productId===boardId && tx.batchCompleted);
+  await Promise.all(txs.map(tx=>updateDoc(doc(db,'transactions',tx.id),{batchCompleted:false, finalAmount:null, completedAt:null})));
+  showToast('↩️ 刮板已恢復為進行中');
+};
+window.jcDeleteBoard = async function(boardId) {
+  const b = allProducts[boardId]; if(!b) return;
+  if(jcBoardLocked(b)){ showToast('⚠️ 此刮板的分潤已撥款，請先到格主撥款取消已撥款'); return; }
+  const txs = allTxs.filter(tx=>tx.productId===boardId);
+  const sum = txs.reduce((s,t)=>s+(t.amount||0),0);
+  if(!confirm(`確定要整版刪除「${b.name}」？\n將刪除 ${txs.length} 筆登帳，合計 $${sum.toLocaleString()}（營業額會一併扣除），商品會釋放回庫存。\n此動作無法復原。`)) return;
+  await Promise.all(txs.map(tx=>deleteDoc(doc(db,'transactions',tx.id))));
+  await updateDoc(doc(db,'products',boardId),{deleted:true, deletedAt:serverTimestamp(), deletedBy:currentUser.email});
+  showToast('🗑️ 刮板與登帳已刪除，商品已回到庫存');
+};
+window.jcRestoreDirect = async function(itemId) {
+  const item = allJCItems.find(i=>i.id===itemId); if(!item) return;
+  if(item.payoutId){ showToast('⚠️ 此商品的分潤已撥款，請先到格主撥款取消已撥款'); return; }
+  if(!confirm(`確定要恢復「${item.name}」？\n這筆直購登帳會被刪除（營業額一併扣除），商品回到庫存可重新登帳。`)) return;
+  if(item.soldTxId) await deleteDoc(doc(db,'transactions',item.soldTxId));
+  await updateDoc(doc(db,'jcItems',itemId),{soldTxId:null});
+  showToast('↩️ 商品已恢復到庫存');
+};
+window.jcDeleteDirect = async function(itemId) {
+  const item = allJCItems.find(i=>i.id===itemId); if(!item) return;
+  if(item.payoutId){ showToast('⚠️ 此商品的分潤已撥款，請先到格主撥款取消已撥款'); return; }
+  if(!confirm(`確定要刪除「${item.name}」？\n這筆直購登帳與商品都會刪除（營業額一併扣除），此動作無法復原。`)) return;
+  if(item.soldTxId) await deleteDoc(doc(db,'transactions',item.soldTxId));
+  await updateDoc(doc(db,'jcItems',itemId),{deleted:true, deletedAt:serverTimestamp()});
+  showToast('🗑️ 已刪除');
+};
+
 // ----- 完售區 -----
 function renderJCSold() {
   const el = document.getElementById('jc-sold-list'); if(!el) return;
@@ -4672,6 +4712,10 @@ function renderJCSold() {
           <div style="text-align:right;"><div style="font-weight:700;color:var(--store);">${jcMoney(sold)}</div>
           <div style="font-size:11px;color:var(--text3);">成本 ${jcMoney(cost)}</div></div></div>
         ${splitLine(setMap[r.item.id])}
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <button class="btn btn-secondary btn-xs" onclick="jcRestoreDirect('${r.item.id}')">↩️ 恢復</button>
+          <button class="btn btn-ghost btn-xs" style="color:var(--danger);" onclick="jcDeleteDirect('${r.item.id}')">🗑️ 刪除</button>
+        </div>
       </div>`;
     }
     const b = r.board;
@@ -4685,6 +4729,10 @@ function renderJCSold() {
         <div style="text-align:right;"><div style="font-weight:700;color:var(--store);">${jcMoney(revenue)}</div>
         <div style="font-size:11px;color:var(--text3);">總成本 ${jcMoney(b.jcCost)}</div></div></div>
       <div style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">${itemsHtml}</div>${bPending?'<div style="font-size:11px;margin-top:4px;color:var(--warning);">尚未分潤（含待核帳）</div>':''}
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <button class="btn btn-secondary btn-xs" onclick="jcRestoreBoard('${b.id}')">↩️ 恢復進行中</button>
+        <button class="btn btn-ghost btn-xs" style="color:var(--danger);" onclick="jcDeleteBoard('${b.id}')">🗑️ 整版刪除</button>
+      </div>
     </div>`;
   }).join('');
 }
